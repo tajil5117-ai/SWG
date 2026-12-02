@@ -1,0 +1,7 @@
+# 统一换行：仓库内一律 LF，工作区按平台自动转换。
+# 目的：避免一次 python 改写就把整份文档变成"1000 行变更"，让 diff 只显示真实改动。
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.db binary
