@@ -1,0 +1,177 @@
+using System.IO;
+using Microsoft.Data.Sqlite;
+using Swg.Infrastructure.Data;
+using Swg.Infrastructure.Data.Migrations;
+
+namespace Swg.Infrastructure.Tests;
+
+public sealed class DatabaseMigrationTests : IAsyncLifetime
+{
+    private string _directory = string.Empty;
+
+    public ValueTask InitializeAsync()
+    {
+        _directory = TestPaths.NewDirectory("db");
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private DatabaseOptions NewOptions() => DatabaseOptions.ForDataRoot(_directory);
+
+    private static readonly string[] ExpectedTables =
+    [
+        "schema_version", "library_root", "mod", "mod_state", "mod_copy", "file_record",
+        "baseline", "baseline_file", "protection_backup", "restore_plan", "restore_item",
+        "workshop_probe", "scan_session", "scan_issue", "operation_log", "db_backup", "setting",
+    ];
+
+    [Fact]
+    public async Task 首次初始化建出全部表并写入版本号()
+    {
+        await using var database = new SwgDatabase(NewOptions());
+
+        var outcome = await database.InitializeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, outcome.FromVersion);
+        Assert.Equal(1, outcome.ToVersion);
+        Assert.Equal(new[] { 1 }, outcome.Applied);
+        Assert.Equal(1, database.SchemaVersion);
+
+        var tables = await ReadTableNamesAsync(database);
+        foreach (var table in ExpectedTables)
+        {
+            Assert.Contains(table, tables);
+        }
+    }
+
+    [Fact]
+    public async Task 重复初始化不重复执行迁移()
+    {
+        var options = NewOptions();
+        await using (var first = new SwgDatabase(options))
+        {
+            await first.InitializeAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var second = new SwgDatabase(options);
+        var outcome = await second.InitializeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(outcome.Applied);
+        Assert.Equal(1, outcome.ToVersion);
+    }
+
+    [Fact]
+    public async Task 外键约束生效()
+    {
+        await using var database = new SwgDatabase(NewOptions());
+        await database.InitializeAsync(TestContext.Current.CancellationToken);
+
+        await using var connection = database.Open();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "INSERT INTO mod_state VALUES (999, 'unknown','unknown','unknown','unknown','unknown','tracked','2026-01-01T00:00:00.000Z');";
+
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task 启用了_WAL_且可读回()
+    {
+        await using var database = new SwgDatabase(NewOptions());
+        await database.InitializeAsync(TestContext.Current.CancellationToken);
+
+        await using var connection = database.Open();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode;";
+        var mode = (string?)await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("wal", mode, ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task 迁移失败会回滚且版本保持原值()
+    {
+        var options = NewOptions();
+        await using var database = new SwgDatabase(options);
+        await database.InitializeAsync(TestContext.Current.CancellationToken);
+
+        var broken = new List<Migration>(database.Migrations)
+        {
+            new(2, "broken", "CREATE TABLE temp_table(id INTEGER PRIMARY KEY); INSERT INTO not_a_table VALUES (1);"),
+        };
+
+        await using var upgraded = new SwgDatabase(options, broken);
+        var error = await Assert.ThrowsAsync<MigrationFailedException>(
+            () => upgraded.InitializeAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, error.Version);
+
+        var runner = new MigrationRunner(upgraded.Open, broken);
+        Assert.Equal(1, await runner.GetCurrentVersionAsync(TestContext.Current.CancellationToken));
+
+        await using var connection = upgraded.Open();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='temp_table';";
+        Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task 升级前会留下数据库安全副本()
+    {
+        var options = NewOptions();
+        await using (var first = new SwgDatabase(options))
+        {
+            await first.InitializeAsync(TestContext.Current.CancellationToken);
+        }
+
+        var withNext = new List<Migration>(MigrationCatalog.FromAssembly())
+        {
+            new(2, "add_setting_note", "ALTER TABLE setting ADD COLUMN note TEXT;"),
+        };
+
+        await using var upgraded = new SwgDatabase(options, withNext);
+        await upgraded.InitializeAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(File.Exists($"{options.DatabasePath}.bak-001"));
+        Assert.Equal(2, upgraded.SchemaVersion);
+    }
+
+    [Fact]
+    public async Task 独立备份表带校验失败三列()
+    {
+        await using var database = new SwgDatabase(NewOptions());
+        await database.InitializeAsync(TestContext.Current.CancellationToken);
+
+        await using var connection = database.Open();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA table_info(protection_backup);";
+
+        var columns = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        Assert.Contains("verify_state", columns);
+        Assert.Contains("verify_failed_at", columns);
+        Assert.Contains("verify_reason", columns);
+    }
+
+    private static async Task<List<string>> ReadTableNamesAsync(SwgDatabase database)
+    {
+        await using var connection = database.Open();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;";
+
+        var names = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            names.Add(reader.GetString(0));
+        }
+
+        return names;
+    }
+}

@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Swg.App/Swg.App.csproj" />
+    <Project Path="src/Swg.Application/Swg.Application.csproj" />
+    <Project Path="src/Swg.Domain/Swg.Domain.csproj" />
+    <Project Path="src/Swg.Infrastructure/Swg.Infrastructure.csproj" />
+    <Project Path="src/Swg.Presentation.Wpf/Swg.Presentation.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Swg.Application.Tests/Swg.Application.Tests.csproj" />
+    <Project Path="tests/Swg.Domain.Tests/Swg.Domain.Tests.csproj" />
+    <Project Path="tests/Swg.Infrastructure.Tests/Swg.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>

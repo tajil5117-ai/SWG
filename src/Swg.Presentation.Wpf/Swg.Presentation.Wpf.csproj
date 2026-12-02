@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Swg.Presentation.Wpf</RootNamespace>
+    <!-- XAML 生成代码的警告较多，按《06 技术架构》§10 仅此工程不放行 TreatWarningsAsErrors -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Swg.Application\Swg.Application.csproj" />
+  </ItemGroup>
+
+</Project>

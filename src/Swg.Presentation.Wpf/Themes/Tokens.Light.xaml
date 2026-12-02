@@ -1,0 +1,106 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ========== SWG Light Palette ==========
+         键名与 Tokens.Dark.xaml 完全一致，仅色值不同。切换主题 = 替换本字典。 -->
+
+    <Color x:Key="Color.Bg.Canvas">#FFF1F4F9</Color>
+    <Color x:Key="Color.Bg.Surface">#FFFFFFFF</Color>
+    <Color x:Key="Color.Bg.SurfaceAlt">#FFF7F9FC</Color>
+    <Color x:Key="Color.Bg.SurfaceRaised">#FFFFFFFF</Color>
+    <Color x:Key="Color.Bg.Hover">#FFF0F4FA</Color>
+    <Color x:Key="Color.Bg.Active">#FFE4ECF9</Color>
+    <Color x:Key="Color.Bg.NavSelected">#FFE8EFFB</Color>
+    <Color x:Key="Color.Bg.Overlay">#66000000</Color>
+
+    <Color x:Key="Color.Border.Subtle">#FFEDF1F7</Color>
+    <Color x:Key="Color.Border.Default">#FFD9E0EB</Color>
+    <Color x:Key="Color.Border.Strong">#FFC3CDDC</Color>
+    <Color x:Key="Color.Border.Focus">#FF2563EB</Color>
+
+    <Color x:Key="Color.Text.Primary">#FF0F1B2D</Color>
+    <Color x:Key="Color.Text.Secondary">#FF586A82</Color>
+    <Color x:Key="Color.Text.Tertiary">#FF8493A8</Color>
+    <Color x:Key="Color.Text.Disabled">#FFAFBACB</Color>
+    <Color x:Key="Color.Text.OnAccent">#FFFFFFFF</Color>
+
+    <Color x:Key="Color.Accent.Default">#FF2563EB</Color>
+    <Color x:Key="Color.Accent.Hover">#FF1D53CE</Color>
+    <Color x:Key="Color.Accent.Pressed">#FF1746B4</Color>
+    <Color x:Key="Color.Accent.Subtle">#FFE9F0FE</Color>
+    <Color x:Key="Color.Accent.SubtleBorder">#FFBED3FB</Color>
+
+    <Color x:Key="Color.Overlay.Hover">#0D0B1220</Color>
+    <Color x:Key="Color.Overlay.Pressed">#170B1220</Color>
+
+    <Color x:Key="Color.Scroll.Thumb">#FFCBD5E3</Color>
+    <Color x:Key="Color.Scroll.ThumbHover">#FFB0BFD2</Color>
+
+    <Color x:Key="Color.Success.Default">#FF16A34A</Color>
+    <Color x:Key="Color.Success.Subtle">#FFE9F8EF</Color>
+    <Color x:Key="Color.Warning.Default">#FFC97812</Color>
+    <Color x:Key="Color.Warning.Subtle">#FFFDF3E3</Color>
+    <Color x:Key="Color.Danger.Default">#FFDC2626</Color>
+    <Color x:Key="Color.Danger.Subtle">#FFFDECEC</Color>
+    <Color x:Key="Color.Info.Default">#FF0E7FA8</Color>
+    <Color x:Key="Color.Info.Subtle">#FFE7F6FB</Color>
+
+    <SolidColorBrush x:Key="Brush.Bg.Canvas" Color="{StaticResource Color.Bg.Canvas}" />
+    <SolidColorBrush x:Key="Brush.Bg.Surface" Color="{StaticResource Color.Bg.Surface}" />
+    <SolidColorBrush x:Key="Brush.Bg.SurfaceAlt" Color="{StaticResource Color.Bg.SurfaceAlt}" />
+    <SolidColorBrush x:Key="Brush.Bg.SurfaceRaised" Color="{StaticResource Color.Bg.SurfaceRaised}" />
+    <SolidColorBrush x:Key="Brush.Bg.Hover" Color="{StaticResource Color.Bg.Hover}" />
+    <SolidColorBrush x:Key="Brush.Bg.Active" Color="{StaticResource Color.Bg.Active}" />
+    <SolidColorBrush x:Key="Brush.Bg.NavSelected" Color="{StaticResource Color.Bg.NavSelected}" />
+    <SolidColorBrush x:Key="Brush.Bg.Overlay" Color="{StaticResource Color.Bg.Overlay}" />
+
+    <SolidColorBrush x:Key="Brush.Border.Subtle" Color="{StaticResource Color.Border.Subtle}" />
+    <SolidColorBrush x:Key="Brush.Border.Default" Color="{StaticResource Color.Border.Default}" />
+    <SolidColorBrush x:Key="Brush.Border.Strong" Color="{StaticResource Color.Border.Strong}" />
+    <SolidColorBrush x:Key="Brush.Border.Focus" Color="{StaticResource Color.Border.Focus}" />
+
+    <SolidColorBrush x:Key="Brush.Text.Primary" Color="{StaticResource Color.Text.Primary}" />
+    <SolidColorBrush x:Key="Brush.Text.Secondary" Color="{StaticResource Color.Text.Secondary}" />
+    <SolidColorBrush x:Key="Brush.Text.Tertiary" Color="{StaticResource Color.Text.Tertiary}" />
+    <SolidColorBrush x:Key="Brush.Text.Disabled" Color="{StaticResource Color.Text.Disabled}" />
+    <SolidColorBrush x:Key="Brush.Text.OnAccent" Color="{StaticResource Color.Text.OnAccent}" />
+
+    <SolidColorBrush x:Key="Brush.Accent.Default" Color="{StaticResource Color.Accent.Default}" />
+    <SolidColorBrush x:Key="Brush.Accent.Hover" Color="{StaticResource Color.Accent.Hover}" />
+    <SolidColorBrush x:Key="Brush.Accent.Pressed" Color="{StaticResource Color.Accent.Pressed}" />
+    <SolidColorBrush x:Key="Brush.Accent.Subtle" Color="{StaticResource Color.Accent.Subtle}" />
+    <SolidColorBrush x:Key="Brush.Accent.SubtleBorder" Color="{StaticResource Color.Accent.SubtleBorder}" />
+
+    <SolidColorBrush x:Key="Brush.Overlay.Hover" Color="{StaticResource Color.Overlay.Hover}" />
+    <SolidColorBrush x:Key="Brush.Overlay.Pressed" Color="{StaticResource Color.Overlay.Pressed}" />
+    <SolidColorBrush x:Key="Brush.Scroll.Thumb" Color="{StaticResource Color.Scroll.Thumb}" />
+    <SolidColorBrush x:Key="Brush.Scroll.ThumbHover" Color="{StaticResource Color.Scroll.ThumbHover}" />
+
+    <SolidColorBrush x:Key="Brush.Success.Default" Color="{StaticResource Color.Success.Default}" />
+    <SolidColorBrush x:Key="Brush.Success.Subtle" Color="{StaticResource Color.Success.Subtle}" />
+    <SolidColorBrush x:Key="Brush.Warning.Default" Color="{StaticResource Color.Warning.Default}" />
+    <SolidColorBrush x:Key="Brush.Warning.Subtle" Color="{StaticResource Color.Warning.Subtle}" />
+    <SolidColorBrush x:Key="Brush.Danger.Default" Color="{StaticResource Color.Danger.Default}" />
+    <SolidColorBrush x:Key="Brush.Danger.Subtle" Color="{StaticResource Color.Danger.Subtle}" />
+    <SolidColorBrush x:Key="Brush.Info.Default" Color="{StaticResource Color.Info.Default}" />
+    <SolidColorBrush x:Key="Brush.Info.Subtle" Color="{StaticResource Color.Info.Subtle}" />
+
+    <Color x:Key="Color.Grid.RowAlt">#FFF8FAFD</Color>
+    <Color x:Key="Color.Grid.RowHover">#FFF0F5FD</Color>
+    <Color x:Key="Color.Grid.RowSelected">#FFE4EDFB</Color>
+    <Color x:Key="Color.Grid.Header">#FFF7F9FC</Color>
+    <SolidColorBrush x:Key="Brush.Grid.RowAlt" Color="{StaticResource Color.Grid.RowAlt}" />
+    <SolidColorBrush x:Key="Brush.Grid.RowHover" Color="{StaticResource Color.Grid.RowHover}" />
+    <SolidColorBrush x:Key="Brush.Grid.RowSelected" Color="{StaticResource Color.Grid.RowSelected}" />
+    <SolidColorBrush x:Key="Brush.Grid.Header" Color="{StaticResource Color.Grid.Header}" />
+
+    <Color x:Key="Color.Shadow">#1F000000</Color>
+    <DropShadowEffect x:Key="Effect.Card" BlurRadius="14" ShadowDepth="1" Direction="270" Opacity="0.10" Color="#FF000000" />
+    <DropShadowEffect x:Key="Effect.Popup" BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.16" Color="#FF000000" />
+
+    <LinearGradientBrush x:Key="Brush.Chart.Area" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#332563EB" />
+        <GradientStop Offset="1" Color="#002563EB" />
+    </LinearGradientBrush>
+
+</ResourceDictionary>

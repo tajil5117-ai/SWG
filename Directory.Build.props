@@ -1,0 +1,17 @@
+<Project>
+
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <Product>Steam Workshop Guardian</Product>
+    <Company>SWG</Company>
+    <Description>SWG — Steam Workshop Guardian</Description>
+  </PropertyGroup>
+
+</Project>

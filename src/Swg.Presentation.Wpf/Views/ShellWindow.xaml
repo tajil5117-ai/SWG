@@ -1,0 +1,183 @@
+<Window x:Class="Swg.Presentation.Wpf.Views.ShellWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:vm="clr-namespace:Swg.Presentation.Wpf.ViewModels"
+        Title="SWG — Steam Workshop Guardian"
+        Width="1440" Height="900" MinWidth="1120" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource Brush.Bg.Canvas}"
+        FontFamily="{StaticResource Font.Ui}"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6"
+                            GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <Style x:Key="TitleBarButton" TargetType="Button" BasedOn="{StaticResource Button.Icon}">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+        </Style>
+
+        <DataTemplate DataType="{x:Type vm:PagePlaceholderViewModel}">
+            <StackPanel Margin="24,20,24,24">
+                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSize.Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Summary}" Margin="0,10,0,0" TextWrapping="Wrap"
+                           FontSize="{StaticResource FontSize.Body}"
+                           Foreground="{DynamicResource Brush.Text.Secondary}" />
+                <Border Margin="0,16,0,0" Padding="14,12" CornerRadius="6"
+                        Background="{DynamicResource Brush.Bg.Surface}"
+                        BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="本页在 P1 阶段仅占位" FontSize="{StaticResource FontSize.Small}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
+                        <TextBlock Text="{Binding Plan}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   FontSize="{StaticResource FontSize.Small}"
+                                   Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Border BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="TitleBar" Grid.Row="0" Background="{DynamicResource Brush.Bg.SurfaceAlt}"
+                  MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource Brush.Accent.Default}">
+                        <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Font.Icon}" FontSize="12"
+                                   Foreground="{DynamicResource Brush.Text.OnAccent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="SWG" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"
+                               FontSize="{StaticResource FontSize.BodyLg}" />
+                    <TextBlock Text="Steam Workshop Guardian" Margin="8,0,0,0" VerticalAlignment="Center"
+                               FontSize="{StaticResource FontSize.Small}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Theme.ThemeLabel}" FontSize="{StaticResource FontSize.Small}"
+                                   Foreground="{DynamicResource Brush.Text.Tertiary}" VerticalAlignment="Center"
+                                   Margin="0,0,8,0" />
+                        <ToggleButton Style="{StaticResource Switch}" IsChecked="{Binding Theme.IsDark, Mode=TwoWay}"
+                                      ToolTip="切换深色 / 浅色主题"
+                                      AutomationProperties.Name="切换深色或浅色主题" />
+                    </StackPanel>
+                    <Button Style="{StaticResource TitleBarButton}" Click="Minimize_Click" ToolTip="最小化"
+                            AutomationProperties.Name="最小化">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE921;" FontSize="10" />
+                    </Button>
+                    <Button Style="{StaticResource TitleBarButton}" Click="Maximize_Click" ToolTip="最大化"
+                            AutomationProperties.Name="最大化">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE922;" FontSize="10" />
+                    </Button>
+                    <Button Style="{StaticResource TitleBarButton}" Click="Close_Click" ToolTip="关闭"
+                            AutomationProperties.Name="关闭">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BB;" FontSize="10" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="228" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="NavPanel" Grid.Column="0" Background="{DynamicResource Brush.Bg.SurfaceAlt}"
+                        BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,1,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="14,14,14,6">
+                            <TextBlock Text="主导航" Style="{StaticResource Text.Caption}" />
+                        </StackPanel>
+
+                        <ItemsControl Grid.Row="1" ItemsSource="{Binding NavItems}" Margin="0,2,0,0"
+                                      VerticalAlignment="Top">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource NavItem}"
+                                            AutomationProperties.Name="{Binding Title}"
+                                            Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="22" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Style="{StaticResource Glyph}"
+                                                       Text="{Binding Glyph}"
+                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="8,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                            <Border Grid.Column="2" CornerRadius="999"
+                                                    Background="{DynamicResource Brush.Danger.Subtle}"
+                                                    Padding="6,1" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Badge}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding Badge}"
+                                                           FontSize="{StaticResource FontSize.Caption}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.Danger.Default}" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Grid.Row="2" Margin="14,10,14,14">
+                            <Border Style="{StaticResource Divider}" Margin="0,0,0,12" />
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.Text.Tertiary}"
+                                         VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding LibraryStatusLabel}" Margin="7,0,0,0"
+                                           FontSize="{StaticResource FontSize.Small}"
+                                           Foreground="{DynamicResource Brush.Text.Secondary}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding VersionLabel}" Margin="0,6,0,0"
+                                       FontSize="{StaticResource FontSize.Caption}"
+                                       Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <ContentControl x:Name="PageHost" Grid.Column="1" Content="{Binding CurrentPage}" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

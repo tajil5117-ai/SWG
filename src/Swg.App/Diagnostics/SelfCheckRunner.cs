@@ -1,0 +1,186 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Swg.Application.Abstractions;
+using Swg.Presentation.Wpf.Services;
+using Swg.Presentation.Wpf.ViewModels;
+
+using System.Windows.Controls;
+using Swg.Presentation.Wpf.Views;
+
+namespace Swg.App.Diagnostics;
+
+/// <summary>
+/// 骨架自检：建窗口、渲染深/浅两套主题、截图并输出 JSON。
+/// 任何一项不满足即返回非 0——不允许"看起来起来了"就算通过。
+/// </summary>
+public static class SelfCheckRunner
+{
+    public static int Run(string outputDirectory, ShellViewModel viewModel, ThemeService theme, IAppLogger logger, int schemaVersion = 0)
+    {
+        try
+        {
+            Directory.CreateDirectory(outputDirectory);
+            var window = new ShellWindow(viewModel)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 0,
+                Top = 0,
+            };
+
+            window.Show();
+            Pump();
+
+            var failures = new List<string>();
+            if (viewModel.NavItems.Count != 8)
+            {
+                failures.Add($"导航项应为 8，实际 {viewModel.NavItems.Count}");
+            }
+
+            if (Math.Abs(window.MinWidth - 1120) > 0.1 || Math.Abs(window.MinHeight - 680) > 0.1)
+            {
+                failures.Add($"最小窗口应为 1120×680，实际 {window.MinWidth}×{window.MinHeight}");
+            }
+
+            // 尺寸合规：标题栏 44、导航 228、导航项 38（《04 UI 设计规范》§11）
+            var titleBar = FindByName<FrameworkElement>(window, "TitleBar");
+            var navPanel = FindByName<FrameworkElement>(window, "NavPanel");
+            var navItem = FindDescendant<Button>(window, button => button.DataContext is NavItemViewModel);
+
+            if (titleBar is null || Math.Abs(titleBar.ActualHeight - 44) > 0.5)
+            {
+                failures.Add($"标题栏高度应为 44，实际 {titleBar?.ActualHeight}");
+            }
+
+            if (navPanel is null || Math.Abs(navPanel.ActualWidth - 228) > 0.5)
+            {
+                failures.Add($"导航宽度应为 228，实际 {navPanel?.ActualWidth}");
+            }
+
+            if (navItem is null || Math.Abs(navItem.ActualHeight - 38) > 0.5)
+            {
+                failures.Add($"导航项高度应为 38，实际 {navItem?.ActualHeight}");
+            }
+
+            // 主题切换耗时：连续三次取中位数，红线 150ms（《04 UI 设计规范》§7 动画预算）
+            var samples = new List<double>();
+            for (var i = 0; i < 3; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                theme.IsDark = !theme.IsDark;
+                window.UpdateLayout();
+                watch.Stop();
+                samples.Add(watch.Elapsed.TotalMilliseconds);
+            }
+
+            samples.Sort();
+            var themeSwitchMs = Math.Round(samples[1], 1);
+            if (themeSwitchMs > 150)
+            {
+                failures.Add($"主题切换耗时 {themeSwitchMs}ms 超过 150ms 红线");
+            }
+
+            if (!theme.IsDark)
+            {
+                theme.IsDark = true;
+                Pump();
+            }
+
+            var darkPath = Path.Combine(outputDirectory, "shell-dark.png");
+            Capture(window, darkPath);
+
+            theme.IsDark = false;
+            Pump();
+            var lightPath = Path.Combine(outputDirectory, "shell-light.png");
+            Capture(window, lightPath);
+
+            var report = new
+            {
+                ok = failures.Count == 0,
+                failures,
+                navCount = viewModel.NavItems.Count,
+                dbSchemaVersion = schemaVersion,
+                minWidth = window.MinWidth,
+                minHeight = window.MinHeight,
+                width = window.ActualWidth,
+                height = window.ActualHeight,
+                themeAfterToggle = theme.IsDark,
+                themeSwitchMs,
+                titleBarHeight = titleBar?.ActualHeight,
+                navWidth = navPanel?.ActualWidth,
+                navItemHeight = navItem?.ActualHeight,
+                darkScreenshot = Path.GetFullPath(darkPath),
+                lightScreenshot = Path.GetFullPath(lightPath),
+            };
+
+            File.WriteAllText(Path.Combine(outputDirectory, "self-check.json"),
+                JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+
+            window.Close();
+            logger.Info("app.selfcheck", "骨架自检完成", new Dictionary<string, object?>
+            {
+                ["ok"] = failures.Count == 0,
+                ["nav"] = viewModel.NavItems.Count,
+            });
+
+            return failures.Count == 0 ? 0 : 2;
+        }
+        catch (Exception ex)
+        {
+            logger.Error("app.selfcheck.failed", "骨架自检失败", ex);
+            return 3;
+        }
+    }
+
+    private static void Capture(Window window, string path)
+    {
+        window.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(window);
+        var width = Math.Max(1, (int)Math.Round(window.ActualWidth * dpi.DpiScaleX));
+        var height = Math.Max(1, (int)Math.Round(window.ActualHeight * dpi.DpiScaleY));
+
+        var bitmap = new RenderTargetBitmap(width, height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+        bitmap.Render(window);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+    }
+
+    private static T? FindByName<T>(FrameworkElement root, string name) where T : class
+        => root.FindName(name) as T
+           ?? (root as Window)?.FindName(name) as T;
+
+    private static T? FindDescendant<T>(DependencyObject root, Func<T, bool> predicate) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed && predicate(typed))
+            {
+                return typed;
+            }
+
+            if (FindDescendant(child, predicate) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private static void Pump()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+            new Action(() => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+}

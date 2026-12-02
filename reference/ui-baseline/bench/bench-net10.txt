@@ -1,0 +1,18 @@
+﻿data.build.5000.ms=11.4
+data.count=5000
+vm.mods.ctor.ms=18.4
+window.firstframe.ms=264.9
+page.mods.firstframe.ms=263.1
+grid.items.count=5000
+grid.rows.realized=19
+grid.virtualizing=True mode=Recycling
+filter.refresh.avg.ms=0.5
+filter.refresh.max.ms=1.1
+search.refresh.avg.ms=2.6
+scroll.2500ms.frames=255
+scroll.fps=90.2
+scroll.rows.realized=21
+theme.toggle.avg.ms=94.2
+mem.workingset.mb=164.9
+mem.private.mb=153.6
+mem.managed.mb=17.2

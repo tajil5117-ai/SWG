@@ -1,0 +1,163 @@
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using Swg.App.Configuration;
+using Swg.App.Diagnostics;
+using Swg.App.Startup;
+using Swg.Application.Abstractions;
+using Swg.Infrastructure.Data;
+using Swg.Infrastructure.Data.Migrations;
+using Swg.Infrastructure.Data.Repositories;
+using Swg.Infrastructure.Logging;
+using Swg.Infrastructure.Time;
+using Swg.Presentation.Wpf.Services;
+using Swg.Presentation.Wpf.ViewModels;
+using Swg.Presentation.Wpf.Views;
+
+namespace Swg.App;
+
+/// <summary>
+/// 组合根：唯一允许同时引用四层的位置（《06 技术架构》§10）。
+/// 启动顺序：单实例 → 配置 → 日志 → 全局异常 → 自检/安全模式 → 主窗口。
+/// </summary>
+public partial class App : global::System.Windows.Application
+{
+    private const string InstanceMutexName = @"Global\SWG.SingleInstance.{6B2F0C11-6C4E-4B3A-9E4D-1D2B7F0A9C31}";
+
+    private Mutex? _instanceMutex;
+    private ServiceProvider? _services;
+    private IAppLogger? _logger;
+    private bool _ownsMutex;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        var options = StartupOptions.Parse(e.Args);
+
+        _instanceMutex = new Mutex(true, InstanceMutexName, out var isFirstInstance);
+        _ownsMutex = isFirstInstance;
+        if (!isFirstInstance)
+        {
+            Shutdown(0);
+            return;
+        }
+
+        var settings = AppSettings.Load(AppContext.BaseDirectory);
+
+        var collection = new ServiceCollection();
+        collection.AddSingleton<IClock, SystemClock>();
+        collection.AddSingleton<IAppLogger>(sp => new JsonLineFileLogger(
+            settings.LogDirectory, sp.GetRequiredService<IClock>()));
+        var databaseOptions = DatabaseOptions.ForDataRoot(settings.DataRoot);
+        collection.AddSingleton(databaseOptions);
+        collection.AddSingleton(sp => new SwgDatabase(
+            sp.GetRequiredService<DatabaseOptions>()));
+        collection.AddSingleton<IModRepository, ModRepository>();
+        collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
+        collection.AddSingleton<ThemeService>();
+        collection.AddSingleton<ShellViewModel>();
+        collection.AddSingleton<ShellWindow>();
+        _services = collection.BuildServiceProvider();
+
+        _logger = _services.GetRequiredService<IAppLogger>();
+        HookGlobalExceptions();
+
+        _logger.Info("app.startup", "SWG 启动", new Dictionary<string, object?>
+        {
+            ["version"] = typeof(App).Assembly.GetName().Version?.ToString(),
+            ["safeMode"] = options.SafeMode,
+            ["dataRoot"] = settings.DataRoot,
+        });
+
+        // 数据库必须先就绪再看界面：迁移失败时宁可不启动，也不能带着半套 schema 跑（§9 启动顺序）。
+        var database = _services.GetRequiredService<SwgDatabase>();
+        MigrationOutcome migration;
+        try
+        {
+            migration = database.InitializeAsync(
+                    warn: message => _logger.Warn("db.migration.backup", message))
+                .GetAwaiter()
+                .GetResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("db.migration", "数据库迁移失败，已回滚，程序不启动", ex);
+            MessageBox.Show(
+                "数据库升级失败，数据保持原状未被破坏，程序将退出。\n\n" + ex.Message,
+                "SWG", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(4);
+            return;
+        }
+
+        _logger.Info("db.ready", "数据库就绪", new Dictionary<string, object?>
+        {
+            ["schemaVersion"] = database.SchemaVersion,
+            ["from"] = migration.FromVersion,
+            ["to"] = migration.ToVersion,
+            ["applied"] = string.Join(',', migration.Applied),
+        });
+
+        var theme = _services.GetRequiredService<ThemeService>();
+        var shell = _services.GetRequiredService<ShellViewModel>();
+
+        if (options.SafeMode)
+        {
+            _logger.Warn("app.startup.safeMode", "安全模式：跳过主题应用与自动任务");
+        }
+        else
+        {
+            theme.Apply(settings.DarkTheme);
+        }
+
+        if (options.SelfCheckDirectory is { } directory)
+        {
+            var code = SelfCheckRunner.Run(directory, shell, theme, _logger, database.SchemaVersion);
+            Shutdown(code);
+            return;
+        }
+
+        var window = _services.GetRequiredService<ShellWindow>();
+        MainWindow = window;
+        window.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _logger?.Info("app.exit", "SWG 退出", new Dictionary<string, object?> { ["code"] = e.ApplicationExitCode });
+        if (_services is not null)
+        {
+            _services.Dispose();
+        }
+
+        if (_ownsMutex)
+        {
+            _instanceMutex?.ReleaseMutex();
+        }
+
+        _instanceMutex?.Dispose();
+        base.OnExit(e);
+    }
+
+    private void HookGlobalExceptions()
+    {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            _logger?.Error("app.unhandled.ui", "界面线程未处理异常", args.Exception);
+            MessageBox.Show(
+                "SWG 遇到未处理的错误，已记录日志。程序将关闭。\n\n" + args.Exception.Message,
+                "SWG", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+            Shutdown(1);
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            _logger?.Error("app.unhandled.domain", "非界面线程未处理异常", args.ExceptionObject as Exception);
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            _logger?.Error("app.unhandled.task", "未观察的任务异常", args.Exception);
+            args.SetObserved();
+        };
+    }
+}
