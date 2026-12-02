@@ -55,6 +55,7 @@ public partial class App : global::System.Windows.Application
             sp.GetRequiredService<DatabaseOptions>()));
         collection.AddSingleton<IModRepository, ModRepository>();
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
+        collection.AddSingleton<SteamProbeRunner>();
         collection.AddSingleton<ThemeService>();
         collection.AddSingleton<ShellViewModel>();
         collection.AddSingleton<ShellWindow>();
@@ -69,6 +70,13 @@ public partial class App : global::System.Windows.Application
             ["safeMode"] = options.SafeMode,
             ["dataRoot"] = settings.DataRoot,
         });
+
+        if (options.SteamProbeAppId is { } probeAppId)
+        {
+            var code = _services.GetRequiredService<SteamProbeRunner>().Run(probeAppId, System.IO.Path.Combine(settings.DataRoot, "probe"));
+            Shutdown(code);
+            return;
+        }
 
         // 数据库必须先就绪再看界面：迁移失败时宁可不启动，也不能带着半套 schema 跑（§9 启动顺序）。
         var database = _services.GetRequiredService<SwgDatabase>();
