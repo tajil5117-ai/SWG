@@ -34,6 +34,48 @@ public sealed class SteamWorkshopReader
             .ToList();
     }
 
+    /// <summary>
+    /// 枚举本机所有"有工坊内容或工坊 ACF"的 AppID。
+    /// 只认本地证据，不猜：某个库掉线就不可能在它上面发现 AppID，这是可接受的偏差，但要写进 issue。
+    /// </summary>
+    public IReadOnlyList<long> ListAppIds(string steamRoot)
+    {
+        var appIds = new SortedSet<long>();
+
+        foreach (var library in ListLibraries(steamRoot))
+        {
+            var workshopRoot = Path.Combine(library.Path, "steamapps", "workshop");
+            if (!Directory.Exists(workshopRoot))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(workshopRoot, "appworkshop_*.acf"))
+            {
+                var name = Path.GetFileNameWithoutExtension(file);
+                var digits = name["appworkshop_".Length..];
+                if (long.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId))
+                {
+                    appIds.Add(appId);
+                }
+            }
+
+            var contentRoot = Path.Combine(workshopRoot, "content");
+            if (Directory.Exists(contentRoot))
+            {
+                foreach (var dir in Directory.EnumerateDirectories(contentRoot))
+                {
+                    if (long.TryParse(Path.GetFileName(dir), NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId))
+                    {
+                        appIds.Add(appId);
+                    }
+                }
+            }
+        }
+
+        return appIds.ToList();
+    }
+
     public WorkshopReadResult ReadApp(string steamRoot, long appId)
     {
         var items = new List<WorkshopItemSnapshot>();
@@ -60,10 +102,10 @@ public sealed class SteamWorkshopReader
         var acfPath = Path.Combine(steamApps, "workshop", $"appworkshop_{appId.ToString(CultureInfo.InvariantCulture)}.acf");
         var contentRoot = Path.Combine(steamApps, "workshop", "content", appId.ToString(CultureInfo.InvariantCulture));
 
-        // 外置库经常掉线：不可访问要说清楚，但不要为每个 AppID 都报一次"缺 ACF"。
+        // 外置库经常掉线。这是"库级"事实，由调用方（资料库扫描）统一报一次；
+        // 在这里报会变成"每个 AppID 一条"，实测 11 个 App 就是 11 条噪音。
         if (!Directory.Exists(steamApps))
         {
-            issues.Add($"库 {library.Path} 不可访问（steamapps 不存在）");
             return;
         }
 
@@ -148,6 +190,7 @@ public sealed class SteamWorkshopReader
                 workshopId,
                 library.Path,
                 hasDir ? contentPath : null,
+                hasDir ? Path.GetRelativePath(library.Path, contentPath!) : null,
                 entry?.SizeBytes,
                 entry?.TimeUpdated,
                 subscription,

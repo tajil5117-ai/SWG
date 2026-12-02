@@ -64,7 +64,7 @@ SWG_DATA_ROOT=<workspace>/artifacts/devdata SWG.exe --steam-probe <appId>
 
 ## 4. 真机暴露的文档缺陷
 
-**N-14（文档级，待批后修）**：《01 需求》与《02 架构》都把 `subscribedby` 描述成 JSON 映射（`{"7656119…":"1699…"}`），**真机 ACF 写的是裸账号 ID**：
+**N-14（文档级，已在 v1.2.2 落地）**：《01 需求》与《02 架构》都把 `subscribedby` 描述成 JSON 映射（`{"7656119…":"1699…"}`），**真机 ACF 写的是裸账号 ID**：
 
 ```vdf
 "subscribedby"		"1622802612"

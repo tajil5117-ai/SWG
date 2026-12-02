@@ -1,0 +1,217 @@
+using Swg.Application.Abstractions;
+using Swg.Domain.Model;
+
+namespace Swg.Application.Library;
+
+/// <summary>一次资料库扫描的结果摘要。失败与未知必须能被上层看见，不允许折叠成"完成"。</summary>
+public sealed record LibraryScanSummary(
+    bool SteamLocated,
+    string? SteamRoot,
+    string? SteamSource,
+    int AppCount,
+    int ItemCount,
+    int Created,
+    int Updated,
+    IReadOnlyList<string> Issues,
+    TimeSpan Duration);
+
+/// <summary>
+/// 资料库扫描（P4）：把 Steam 里的工坊物品写进档案库，并落地六维状态里"本阶段能确定"的三维。
+///
+/// 红线：
+/// - 只读本地文件，不联网、不调 Steam API、不动 Steam 目录。
+/// - 档案与文件分离：文件不在也要写档案（《02》§二）。
+/// - 扫描不得覆盖用户管理与保护结论：已有状态只补空缺，不回退（否则一次扫描就把保护状态抹了）。
+/// - 订阅证据为 Unknown 时状态就写 unknown，不猜成已订阅。
+/// </summary>
+public sealed class LibraryScanService
+{
+    private readonly IWorkshopSource _source;
+    private readonly IModRepository _mods;
+    private readonly ILibraryRootRepository _roots;
+    private readonly IModCopyRepository _copies;
+    private readonly IClock _clock;
+    private readonly IAppLogger _logger;
+
+    public LibraryScanService(
+        IWorkshopSource source,
+        IModRepository mods,
+        ILibraryRootRepository roots,
+        IModCopyRepository copies,
+        IClock clock,
+        IAppLogger logger)
+    {
+        _source = source;
+        _mods = mods;
+        _roots = roots;
+        _copies = copies;
+        _clock = clock;
+        _logger = logger;
+    }
+
+    public async Task<LibraryScanSummary> ScanAsync(CancellationToken cancellationToken = default)
+    {
+        var startedAt = _clock.UtcNow;
+        var issues = new List<string>();
+
+        var location = _source.Locate();
+        if (location is null)
+        {
+            _logger.Warn("library.scan", "未检测到 Steam 安装，本次不做任何推断");
+            return new LibraryScanSummary(false, null, null, 0, 0, 0, 0,
+                new[] { "未检测到 Steam 安装" }, _clock.UtcNow - startedAt);
+        }
+
+        var libraries = _source.ListLibraries(location.RootPath);
+        foreach (var library in libraries)
+        {
+            // 掉线的库保留记录并标 offline：盘没插不等于模组没了。
+            var online = _source.IsLibraryOnline(library.Path);
+            await _roots.UpsertAsync(library.Path, online, startedAt, cancellationToken).ConfigureAwait(false);
+            if (!online)
+            {
+                issues.Add($"库 {library.Path} 当前不可访问，其中物品的状态记为未知");
+            }
+        }
+
+        var appIds = _source.ListAppIds(location.RootPath);
+        var created = 0;
+        var updated = 0;
+        var itemCount = 0;
+
+        foreach (var appId in appIds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var result = _source.ReadApp(location.RootPath, appId);
+            foreach (var issue in result.Issues)
+            {
+                // 同一棵树上重复的问题（例如每个 AppID 都缺同一个 ACF）只留一条，界面才看得清。
+                if (!issues.Contains(issue, StringComparer.Ordinal))
+                {
+                    issues.Add(issue);
+                }
+            }
+            itemCount += result.Items.Count;
+
+            foreach (var item in result.Items)
+            {
+                var workshopId = item.WorkshopId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var existing = await _mods.FindByWorkshopIdAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
+
+                var mod = existing ?? new Mod(
+                    0,
+                    appId,
+                    workshopId,
+                    $"工坊物品 {workshopId}",
+                    null,
+                    ModSource.Workshop,
+                    item.ContentPath is null ? IdentityConfidence.Provisional : IdentityConfidence.Confirmed,
+                    startedAt,
+                    null,
+                    null,
+                    false);
+
+                var modId = await _mods.UpsertAsync(mod, cancellationToken).ConfigureAwait(false);
+                if (existing is null)
+                {
+                    created++;
+                }
+                else
+                {
+                    updated++;
+                }
+
+                var previous = await _mods.GetStateAsync(modId, cancellationToken).ConfigureAwait(false);
+                await _mods.SaveStateAsync(MergeState(previous, modId, item, startedAt), cancellationToken).ConfigureAwait(false);
+
+                if (item.ContentPath is not null && item.LibraryPath is not null && item.RelativePath is not null)
+                {
+                    await UpsertCopyAsync(modId, item, startedAt, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        var summary = new LibraryScanSummary(
+            true,
+            location.RootPath,
+            location.Source,
+            appIds.Count,
+            itemCount,
+            created,
+            updated,
+            issues,
+            _clock.UtcNow - startedAt);
+
+        _logger.Info("library.scan", "资料库扫描完成", new Dictionary<string, object?>
+        {
+            ["root"] = summary.SteamRoot,
+            ["apps"] = summary.AppCount,
+            ["items"] = summary.ItemCount,
+            ["created"] = summary.Created,
+            ["updated"] = summary.Updated,
+            ["issues"] = summary.Issues.Count,
+            ["ms"] = (long)summary.Duration.TotalMilliseconds,
+        });
+
+        return summary;
+    }
+
+    /// <summary>
+    /// 只写本阶段能确定的维度：订阅、文件。平台、完整性、保护一律保留原值（没有证据就不动）。
+    /// 用户管理维度绝不覆盖 —— 用户点了"忽略"，扫描后还得是"忽略"。
+    /// </summary>
+    private static ModStateSnapshot MergeState(
+        ModStateSnapshot? previous,
+        long modId,
+        WorkshopItemSnapshot item,
+        DateTimeOffset now)
+    {
+        var subscription = item.Subscription.State switch
+        {
+            EvidenceState.Positive => SubscriptionState.Subscribed,
+            EvidenceState.Negative => SubscriptionState.Unsubscribed,
+            _ => SubscriptionState.Unknown,
+        };
+
+        var file = item.Install.State switch
+        {
+            EvidenceState.Positive => FileState.Present,
+            EvidenceState.Negative => FileState.Missing,
+            _ => FileState.Unknown,
+        };
+
+        return new ModStateSnapshot(
+            modId,
+            subscription,
+            previous?.Platform ?? PlatformState.Unknown,
+            file,
+            previous?.Integrity ?? IntegrityState.Unverified,
+            previous?.Protection ?? ProtectionState.Unprotected,
+            previous?.UserManage ?? UserManageState.Tracked,
+            now);
+    }
+
+    private async Task UpsertCopyAsync(long modId, WorkshopItemSnapshot item, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var rootId = await _roots.FindIdByPathAsync(item.LibraryPath!, cancellationToken).ConfigureAwait(false);
+        if (rootId is null)
+        {
+            return;
+        }
+
+        var copy = new ModCopy(
+            0,
+            modId,
+            rootId.Value,
+            item.RelativePath!,
+            item.SizeBytes ?? 0,
+            true,
+            FileState.Present,
+            IntegrityState.Unverified,
+            ProtectionState.Unprotected,
+            now);
+
+        await _copies.UpsertAsync(copy, cancellationToken).ConfigureAwait(false);
+    }
+}

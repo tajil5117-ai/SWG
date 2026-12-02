@@ -42,6 +42,7 @@ public sealed record WorkshopItemSnapshot(
     long WorkshopId,
     string? LibraryPath,
     string? ContentPath,
+    string? RelativePath,
     long? SizeBytes,
     DateTimeOffset? TimeUpdated,
     SubscriptionEvidence Subscription,

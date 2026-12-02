@@ -6,9 +6,11 @@ using Swg.App.Configuration;
 using Swg.App.Diagnostics;
 using Swg.App.Startup;
 using Swg.Application.Abstractions;
+using Swg.Application.Library;
 using Swg.Infrastructure.Data;
 using Swg.Infrastructure.Data.Migrations;
 using Swg.Infrastructure.Data.Repositories;
+using Swg.Infrastructure.Steam;
 using Swg.Infrastructure.Logging;
 using Swg.Infrastructure.Time;
 using Swg.Presentation.Wpf.Services;
@@ -56,6 +58,11 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IModRepository, ModRepository>();
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();
+        collection.AddSingleton<SteamWorkshopReader>();
+        collection.AddSingleton<IWorkshopSource, SteamWorkshopSource>();
+        collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
+        collection.AddSingleton<IModCopyRepository, ModCopyRepository>();
+        collection.AddSingleton<LibraryScanService>();
         collection.AddSingleton<ThemeService>();
         collection.AddSingleton<ShellViewModel>();
         collection.AddSingleton<ShellWindow>();
@@ -105,6 +112,25 @@ public partial class App : global::System.Windows.Application
             ["to"] = migration.ToVersion,
             ["applied"] = string.Join(',', migration.Applied),
         });
+
+        if (options.LibraryScan)
+        {
+            try
+            {
+                var scanCode = LibraryScanRunner
+                    .RunAsync(_services.GetRequiredService<LibraryScanService>(), settings.DataRoot)
+                    .GetAwaiter()
+                    .GetResult();
+                Shutdown(scanCode);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("library.scan", "资料库扫描失败", ex);
+                Shutdown(5);
+            }
+
+            return;
+        }
 
         var theme = _services.GetRequiredService<ThemeService>();
         var shell = _services.GetRequiredService<ShellViewModel>();
