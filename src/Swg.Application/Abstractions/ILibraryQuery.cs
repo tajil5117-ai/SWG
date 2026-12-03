@@ -36,6 +36,65 @@ public sealed record RecentOperation(
     string Result,
     string RiskLevel);
 
+/// <summary>一条保护记录（kind = hard_link 或 independent）。</summary>
+public sealed record ProtectionRow(
+    long Id,
+    long ModId,
+    string ModName,
+    string Kind,
+    string? Root,
+    string? RelativePath,
+    int? FileCount,
+    long? SizeBytes,
+    string VerifyState,
+    DateTimeOffset? VerifiedAt,
+    DateTimeOffset CreatedAt);
+
+/// <summary>恢复中心用的一份已验证独立备份。</summary>
+public sealed record BackupRow(
+    long Id,
+    long ModId,
+    string ModName,
+    long? AppId,
+    string? WorkshopId,
+    string Root,
+    long? SizeBytes,
+    int? FileCount,
+    string VerifyState,
+    DateTimeOffset? VerifiedAt,
+    DateTimeOffset CreatedAt);
+
+/// <summary>恢复计划的一行。</summary>
+public sealed record RestorePlanRow(
+    long Id,
+    DateTimeOffset CreatedAt,
+    string Mode,
+    int TotalFiles,
+    long TotalBytes,
+    string Status);
+
+/// <summary>扫描记录的一行。</summary>
+public sealed record ScanSessionRow(
+    long Id,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? FinishedAt,
+    string Kind,
+    string Status,
+    int FilesScanned,
+    int IssuesFound,
+    string? Error);
+
+/// <summary>设置页要展示的运行时事实，全部来自真实配置，不猜。</summary>
+public sealed record RuntimeInfo(
+    string Version,
+    string DataRoot,
+    string DatabasePath,
+    string LogDirectory,
+    int ProbeMinIntervalSeconds,
+    int MaxProbesPerScan,
+    int EvidenceIntervalHours,
+    string Theme);
+
 /// <summary>只读查询：界面拿数据走这里，不直接写 SQL。</summary>
 public interface ILibraryQuery
 {
@@ -46,4 +105,12 @@ public interface ILibraryQuery
     Task<IReadOnlyList<ModRow>> ListAttentionAsync(int limit, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RecentOperation>> ListRecentOperationsAsync(int limit, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProtectionRow>> ListProtectionAsync(int limit, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<BackupRow>> ListBackupsAsync(int limit, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RestorePlanRow>> ListRestorePlansAsync(int limit, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ScanSessionRow>> ListScanSessionsAsync(int limit, CancellationToken cancellationToken = default);
 }

@@ -7,7 +7,13 @@ namespace Swg.App.Configuration;
 /// 配置只读自 appsettings.json；运行期可变配置在 P2 迁入数据库并与 JSON 二选一作为权威，
 /// 当前阶段 JSON 是唯一来源，不写回。
 /// </summary>
-public sealed record AppSettings(string DataRoot, string LogDirectory, bool DarkTheme)
+public sealed record AppSettings(
+    string DataRoot,
+    string LogDirectory,
+    bool DarkTheme,
+    int ProbeMinIntervalSeconds = 2,
+    int MaxProbesPerScan = 200,
+    int EvidenceIntervalHours = 6)
 {
     public static AppSettings Load(string baseDirectory)
     {
@@ -31,9 +37,16 @@ public sealed record AppSettings(string DataRoot, string LogDirectory, bool Dark
             : Path.GetFullPath(overridden);
         var logSub = Read(app, "logSubdirectory", "logs");
         var theme = Read(app, "theme", "dark");
+        var network = document.RootElement.TryGetProperty("network", out var n) ? n : default;
+        var probe = document.RootElement.TryGetProperty("probe", out var pr) ? pr : default;
 
-        return new AppSettings(dataRoot, Path.Combine(dataRoot, logSub),
-            !string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase));
+        return new AppSettings(
+            dataRoot,
+            Path.Combine(dataRoot, logSub),
+            !string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase),
+            ReadInt(network, "probeMinIntervalSeconds", 2),
+            ReadInt(network, "maxProbesPerScan", 200),
+            ReadInt(probe, "evidenceIntervalHours", 6));
     }
 
     private static string Read(JsonElement element, string name, string fallback)
@@ -41,6 +54,13 @@ public sealed record AppSettings(string DataRoot, string LogDirectory, bool Dark
            && element.TryGetProperty(name, out var value)
            && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? fallback
+            : fallback;
+
+    private static int ReadInt(JsonElement element, string name, int fallback)
+        => element.ValueKind == JsonValueKind.Object
+           && element.TryGetProperty(name, out var value)
+           && value.TryGetInt32(out var number)
+            ? number
             : fallback;
 
     private static string Expand(string value)

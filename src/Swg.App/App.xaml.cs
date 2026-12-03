@@ -6,6 +6,7 @@ using Swg.App.Configuration;
 using Swg.App.Diagnostics;
 using Swg.App.Startup;
 using Swg.Application.Abstractions;
+using Swg.Application.Rules;
 using Swg.Application.Library;
 using Swg.Application.Backup;
 using Swg.Application.Library;
@@ -17,6 +18,7 @@ using Swg.Infrastructure.Data.Migrations;
 using Swg.Infrastructure.Data.Queries;
 using Swg.Infrastructure.Data.Repositories;
 using Swg.Infrastructure.FileSystem;
+using Swg.App.Diagnostics;
 using Swg.Infrastructure.Steam;
 using Swg.Infrastructure.Windows;
 using Swg.Infrastructure.Logging;
@@ -59,11 +61,14 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IClock, SystemClock>();
         collection.AddSingleton<IAppLogger>(sp => new JsonLineFileLogger(
             settings.LogDirectory, sp.GetRequiredService<IClock>()));
+        collection.AddSingleton(settings);
         var databaseOptions = DatabaseOptions.ForDataRoot(settings.DataRoot);
         collection.AddSingleton(databaseOptions);
         collection.AddSingleton(sp => new SwgDatabase(
             sp.GetRequiredService<DatabaseOptions>()));
         collection.AddSingleton<IModRepository, ModRepository>();
+        collection.AddSingleton<IScanSessionStore, ScanSessionStore>();
+        collection.AddSingleton<IRuntimeInfoProvider, RuntimeInfoProvider>();
         collection.AddSingleton<ILibraryQuery, SqliteLibraryQuery>();
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();
@@ -173,6 +178,7 @@ public partial class App : global::System.Windows.Application
                     .RunAsync(_services.GetRequiredService<LibraryScanService>(), settings.DataRoot)
                     .GetAwaiter()
                     .GetResult();
+                AppendOperation("scan", "资料库扫描", null, scanCode);
                 Shutdown(scanCode);
             }
             catch (Exception ex)
@@ -199,6 +205,7 @@ public partial class App : global::System.Windows.Application
                         options.ProtectModId)
                     .GetAwaiter()
                     .GetResult();
+                AppendOperation("protect", "建立硬链接保护", options.ProtectModId?.ToString(), protectCode);
                 Shutdown(protectCode);
             }
             catch (Exception ex)
@@ -229,6 +236,7 @@ public partial class App : global::System.Windows.Application
                         options.BackupVerify)
                     .GetAwaiter()
                     .GetResult();
+                AppendOperation("backup", "建立独立备份", backupMod.ToString(), backupCode);
                 Shutdown(backupCode);
             }
             catch (Exception ex)
@@ -268,6 +276,7 @@ public partial class App : global::System.Windows.Application
                     options.PlatformCheckCount)
                 .GetAwaiter()
                 .GetResult();
+            AppendOperation("probe", "平台状态检查", null, platformCode);
             Shutdown(platformCode);
             return;
         }
@@ -311,6 +320,29 @@ public partial class App : global::System.Windows.Application
 
         _instanceMutex?.Dispose();
         base.OnExit(e);
+    }
+
+
+    /// <summary>命令行诊断跑过的操作也写进操作日志：日志里不能只有界面发起的操作。</summary>
+    private void AppendOperation(string category, string action, string? target, int code)
+    {
+        try
+        {
+            var logs = _services.GetRequiredService<IOperationLogRepository>();
+            var entry = new OperationLogEntry(
+                DateTimeOffset.Now,
+                category,
+                action,
+                target,
+                code == 0 ? "ok" : "failed",
+                OperationLevel.PreAuthorized,
+                DetailJson: $"{{\"exitCode\":{code}}}");
+            logs.AppendAsync(entry).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("operation.log", "写操作日志失败", new Dictionary<string, object?> { ["error"] = ex.Message });
+        }
     }
 
     private void HookGlobalExceptions()

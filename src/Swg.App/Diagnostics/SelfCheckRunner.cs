@@ -101,6 +101,38 @@ public static class SelfCheckRunner
             Pump();
             Capture(window, Path.Combine(outputDirectory, "page-mods.png"));
 
+            // 扫描中心要证明"点了按钮真会跑一次扫描"，而不是截一张空表。
+            viewModel.SelectByKey("scan");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+            if (viewModel.CurrentPage is ScansViewModel scans)
+            {
+                scans.StartQuickCommand.Execute(null);
+                var deadline = DateTime.UtcNow.AddSeconds(60);
+                while (scans.IsBusy && DateTime.UtcNow < deadline)
+                {
+                    Pump();
+                    Thread.Sleep(50);
+                }
+
+                viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Pump();
+                if (scans.Sessions.Count == 0)
+                {
+                    failures.Add("扫描中心：点了快速扫描但没有生成扫描记录。");
+                }
+            }
+
+            Capture(window, Path.Combine(outputDirectory, "page-scan.png"));
+
+            foreach (var page in new[] { "protection", "restore", "stats", "logs", "settings" })
+            {
+                viewModel.SelectByKey(page);
+                viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Pump();
+                Capture(window, Path.Combine(outputDirectory, $"page-{page}.png"));
+            }
+
             viewModel.SelectByKey("overview");
             viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
             Pump();

@@ -1,0 +1,91 @@
+<UserControl x:Class="Swg.Presentation.Wpf.Views.Pages.RestorePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Swg.Presentation.Wpf.Controls">
+    <Grid Margin="32,24,32,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1.5*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1.5*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Style="{StaticResource Text.PageTitle}" Text="恢复中心" />
+            <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
+                       Text="只用校验通过的独立备份；执行前必须确认，原文件改名留档，不做目录级原子性承诺。" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="1" Style="{StaticResource Text.SectionTitle}" Margin="0,16,0,8" Text="可用恢复来源" />
+
+        <DataGrid Grid.Row="2" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Backups}" RowHeight="44">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="模组" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="备份时间" Binding="{Binding CreatedAt}" Width="150" />
+                <DataGridTextColumn Header="大小" Binding="{Binding Size}" Width="100" />
+                <DataGridTemplateColumn Header="校验" Width="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ui:StatusPill HorizontalAlignment="Left" VerticalAlignment="Center" Text="{Binding Verify}" Kind="{Binding VerifyKind}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="操作" Width="130">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Button.Secondary}" Height="28" Content="生成计划"
+                                    Command="{Binding DataContext.PlanCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding HasPending, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Text.SectionTitle}" Text="待确认的恢复" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding PendingPlanText}" />
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Button Style="{StaticResource Button.DangerSoft}" Content="确认执行" Command="{Binding ConfirmCommand}" />
+                    <Button Style="{StaticResource Button.Ghost}" Content="取消" Margin="12,0,0,0" Command="{Binding CancelCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Grid.Row="4" Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="恢复计划" />
+
+        <DataGrid Grid.Row="5" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Plans}" RowHeight="44">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="编号" Binding="{Binding Id}" Width="80" />
+                <DataGridTextColumn Header="创建时间" Binding="{Binding CreatedAt}" Width="180" />
+                <DataGridTextColumn Header="文件" Binding="{Binding Files}" Width="110" />
+                <DataGridTextColumn Header="总量" Binding="{Binding TotalSize}" Width="100" />
+                <DataGridTemplateColumn Header="状态" Width="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ui:StatusPill HorizontalAlignment="Left" VerticalAlignment="Center" Text="{Binding Status}" Kind="{Binding StatusKind}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="操作" Width="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Button.Secondary}" Height="28" Content="执行…"
+                                    Visibility="{Binding CanExecute, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding DataContext.ExecuteCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="6" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding Status}" />
+    </Grid>
+</UserControl>

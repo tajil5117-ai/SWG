@@ -1,0 +1,102 @@
+<UserControl x:Class="Swg.Presentation.Wpf.Views.Pages.ProtectionPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Swg.Presentation.Wpf.Controls">
+    <Grid Margin="32,24,32,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1.4*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Style="{StaticResource Text.PageTitle}" Text="保护中心" />
+            <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
+                       Text="硬链接保护与独立备份分开展示：硬链接与原件共用同一份数据，不能当备份用。" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Text.Caption}" Text="受保护模组" />
+                    <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding LinkedCount}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,12,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Text.Caption}" Text="硬链接文件" />
+                    <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding LinkedFileCount}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0,0,12,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Text.Caption}" Text="独立备份" />
+                    <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding BackupCount}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Text.Caption}" Text="保护异常" />
+                    <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding FailedCount}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <TextBlock Grid.Row="2" Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="硬链接保护" />
+
+        <DataGrid Grid.Row="3" Style="{StaticResource Grid}" RowHeight="44" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Links}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="模组" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="方式" Binding="{Binding Kind}" Width="110" />
+                <DataGridTextColumn Header="文件" Binding="{Binding Files}" Width="100" />
+                <DataGridTemplateColumn Header="校验" Width="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ui:StatusPill HorizontalAlignment="Left" VerticalAlignment="Center" Text="{Binding Verify}" Kind="{Binding VerifyKind}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="最近验证" Binding="{Binding VerifiedAt}" Width="150" />
+                <DataGridTextColumn Header="保护位置" Width="2*">
+                    <DataGridTextColumn.Binding>
+                        <Binding Path="RelativePath" />
+                    </DataGridTextColumn.Binding>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="4" Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="独立备份" />
+
+        <DataGrid Grid.Row="5" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Backups}" RowHeight="44">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="模组" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="备份时间" Binding="{Binding CreatedAt}" Width="150" />
+                <DataGridTextColumn Header="大小" Binding="{Binding Size}" Width="100" />
+                <DataGridTextColumn Header="文件" Binding="{Binding Files}" Width="90" />
+                <DataGridTemplateColumn Header="校验" Width="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ui:StatusPill HorizontalAlignment="Left" VerticalAlignment="Center" Text="{Binding Verify}" Kind="{Binding VerifyKind}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="110" />
+                <DataGridTextColumn Header="备份位置" Binding="{Binding ShortRoot}" Width="2*" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="6" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0" Text="{Binding Status}" />
+    </Grid>
+</UserControl>

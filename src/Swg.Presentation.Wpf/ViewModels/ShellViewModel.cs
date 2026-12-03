@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Library;
+using Swg.Application.Restore;
 using Swg.Presentation.Wpf.Infrastructure;
 using Swg.Presentation.Wpf.Services;
 
@@ -12,15 +14,34 @@ public sealed class ShellViewModel : ObservableObject
 
     private readonly IClock _clock;
 
+    private readonly LibraryScanService _scan;
+
+    private readonly IScanSessionStore _sessions;
+
+    private readonly RestoreService _restore;
+
+    private readonly IRuntimeInfoProvider _runtime;
+
     private NavItemViewModel _selectedItem;
     private object _currentPage;
     private bool _isNavCollapsed;
 
-    public ShellViewModel(ThemeService theme, ILibraryQuery query, IClock clock)
+    public ShellViewModel(
+        ThemeService theme,
+        ILibraryQuery query,
+        IClock clock,
+        LibraryScanService scan,
+        IScanSessionStore sessions,
+        RestoreService restore,
+        IRuntimeInfoProvider runtime)
     {
         Theme = theme;
         _query = query;
         _clock = clock;
+        _scan = scan;
+        _sessions = sessions;
+        _restore = restore;
+        _runtime = runtime;
 
         NavItems = new ObservableCollection<NavItemViewModel>
         {
@@ -106,6 +127,9 @@ public sealed class ShellViewModel : ObservableObject
                 case ModsViewModel mods:
                     await mods.EnsureLoadedAsync(cancellationToken).ConfigureAwait(true);
                     break;
+                case IPageLoadable loadable:
+                    await loadable.LoadAsync(cancellationToken).ConfigureAwait(true);
+                    break;
             }
         }
         catch (Exception exception)
@@ -118,18 +142,12 @@ public sealed class ShellViewModel : ObservableObject
     {
         "overview" => new OverviewViewModel(_query, _clock),
         "mods" => new ModsViewModel(_query),
-        "scan" => new PagePlaceholderViewModel("扫描中心", "快速扫描与完整扫描、进度、可取消、问题清单。",
-            "P4 实现扫描任务；取消与中断状态必须如实保留。"),
-        "protection" => new PagePlaceholderViewModel("保护中心", "硬链接保护状态与独立备份分区，两者分开展示。",
-            "P5 建硬链接保护，P6 建独立备份。"),
-        "restore" => new PagePlaceholderViewModel("恢复中心", "六步恢复向导：选对象 → 选来源 → 计划 → 确认 → 执行 → 验证。",
-            "P7 实现；恢复成功与保护状态分别记录。"),
-        "stats" => new PagePlaceholderViewModel("统计分析", "占用量、保护覆盖率、备份数量等趋势图。",
-            "P8 实现；图表自绘，不引第三方图表库。"),
-        "settings" => new PagePlaceholderViewModel("设置", "常规 / Steam 库 / 扫描 / 保护 / 备份 / 网络检查 / 数据库备份 / 外观 / 关于。",
-            "P2 建静态表单，P3 起逐项接真实配置。"),
-        "logs" => new PagePlaceholderViewModel("操作日志", "结构化操作记录：意图、结果、原因、是否需要处理。",
-            "P4 起随业务落表；不记录敏感信息。"),
+        "scan" => new ScansViewModel(_query, _scan, _sessions, _clock),
+        "protection" => new ProtectionViewModel(_query),
+        "restore" => new RestoreViewModel(_query, _restore),
+        "stats" => new StatsViewModel(_query),
+        "settings" => new SettingsViewModel(_runtime, Theme),
+        "logs" => new LogsViewModel(_query),
         _ => new PagePlaceholderViewModel(item.Title, "未定义页面。", "—"),
     };
 }

@@ -33,6 +33,29 @@
         <DataTemplate DataType="{x:Type vm:ModsViewModel}">
             <pages:ModsPage />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProtectionViewModel}">
+            <pages:ProtectionPage />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:RestoreViewModel}">
+            <pages:RestorePage />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:ScansViewModel}">
+            <pages:ScansPage />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:StatsViewModel}">
+            <pages:StatsPage />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:LogsViewModel}">
+            <pages:LogsPage />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <pages:SettingsPage />
+        </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:PagePlaceholderViewModel}">
             <StackPanel Margin="24,20,24,24">
