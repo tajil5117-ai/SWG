@@ -49,6 +49,7 @@ public sealed class OverviewViewModel : ObservableObject
         _sessions = sessions;
         _navigate = navigate;
         ScanCommand = new RelayCommand(() => _ = ScanAsync(), () => !_busy);
+        ProtectCommand = new RelayCommand(() => _ = ScanAsync(true), () => !_busy);
         OpenModsCommand = new RelayCommand(() => _navigate?.Invoke("mods"));
         OpenProtectionCommand = new RelayCommand(() => _navigate?.Invoke("protection"));
         OpenRestoreCommand = new RelayCommand(() => _navigate?.Invoke("restore"));
@@ -76,6 +77,17 @@ public sealed class TopGameRow(long appId, string name, long modCount, Action op
     public ObservableCollection<TopGameRow> TopGames { get; } = [];
 
     public ICommand ScanCommand { get; }
+
+    /// <summary>首页单独的“建立硬链接保护”：本质是带自动保护的一次快速扫描，但结果直接说清建了几个。</summary>
+    public ICommand ProtectCommand { get; }
+
+    private string _protectButtonText = "建立硬链接保护";
+    public string ProtectButtonText { get => _protectButtonText; private set => SetProperty(ref _protectButtonText, value); }
+
+    private string _protectResult = string.Empty;
+    public string ProtectResult { get => _protectResult; private set => SetProperty(ref _protectResult, value); }
+
+    public bool HasProtectResult => !string.IsNullOrEmpty(ProtectResult);
 
     public ICommand OpenModsCommand { get; }
 
@@ -221,7 +233,7 @@ public sealed class TopGameRow(long appId, string name, long modCount, Action op
             : last.Error ?? "这次扫描没有正常结束，可以再跑一次。";
     }
 
-    private async Task ScanAsync()
+    private async Task ScanAsync(bool explicitProtect = false)
     {
         if (_scan is null)
         {
@@ -230,6 +242,7 @@ public sealed class TopGameRow(long appId, string name, long modCount, Action op
 
         IsBusy = true;
         ScanButtonText = "扫描中…";
+        ProtectButtonText = explicitProtect ? "保护中…" : "建立硬链接保护";
         var startedAt = _clock.UtcNow;
         long? sessionId = null;
         try
@@ -248,6 +261,13 @@ public sealed class TopGameRow(long appId, string name, long modCount, Action op
                     null).ConfigureAwait(true);
             }
 
+            ProtectResult = explicitProtect
+                ? summary.Protected == 0 && summary.ProtectFailed == 0 && summary.ProtectSkippedByPolicy == 0
+                    ? "这次没有需要新建硬链接的模组（已保护的会跳过）。"
+                    : $"已建立 {summary.Protected} 个硬链接，跳过 {summary.ProtectSkippedByPolicy} 个（策略关掉），失败 {summary.ProtectFailed} 个。"
+                : string.Empty;
+            OnPropertyChanged(nameof(HasProtectResult));
+
             _loaded = false;
             await LoadAsync().ConfigureAwait(true);
         }
@@ -265,6 +285,7 @@ public sealed class TopGameRow(long appId, string name, long modCount, Action op
         finally
         {
             ScanButtonText = "立即扫描";
+            ProtectButtonText = "建立硬链接保护";
             IsBusy = false;
         }
     }

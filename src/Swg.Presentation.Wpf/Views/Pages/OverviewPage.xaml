@@ -14,6 +14,9 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                     <Button Style="{StaticResource Button.Ghost}" Height="34" Content="扫描记录"
                             Command="{Binding OpenScansCommand}" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource Button.Secondary}" Height="34" MinWidth="132"
+                            Content="{Binding ProtectButtonText}" Command="{Binding ProtectCommand}" Margin="0,0,8,0"
+                            ToolTip="按规则给还没保护的模组建立硬链接；被策略关掉的会跳过，不算失败。" />
                     <Button Style="{StaticResource Button.Primary}" Height="34" MinWidth="112"
                             Content="{Binding ScanButtonText}" Command="{Binding ScanCommand}" />
                 </StackPanel>
