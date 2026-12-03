@@ -7,6 +7,8 @@ public sealed class ModRowViewModel(ModRow row)
 {
     public ModRow Row { get; } = row;
 
+    public long? AppId => Row.AppId;
+
     public string Name => Row.Name;
 
     public string Source => Row.AppId is { } appId && Row.WorkshopId is { } workshop

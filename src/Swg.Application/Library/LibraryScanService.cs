@@ -30,6 +30,7 @@ public sealed class LibraryScanService
     private readonly IModRepository _mods;
     private readonly ILibraryRootRepository _roots;
     private readonly IModCopyRepository _copies;
+    private readonly IGameRepository _games;
     private readonly IClock _clock;
     private readonly IAppLogger _logger;
 
@@ -38,6 +39,7 @@ public sealed class LibraryScanService
         IModRepository mods,
         ILibraryRootRepository roots,
         IModCopyRepository copies,
+        IGameRepository games,
         IClock clock,
         IAppLogger logger)
     {
@@ -45,6 +47,7 @@ public sealed class LibraryScanService
         _mods = mods;
         _roots = roots;
         _copies = copies;
+        _games = games;
         _clock = clock;
         _logger = logger;
     }
@@ -72,6 +75,13 @@ public sealed class LibraryScanService
             {
                 issues.Add($"库 {library.Path} 当前不可访问，其中物品的状态记为未知");
             }
+        }
+
+        // 已安装游戏先落库：游戏页和模组页的"这个游戏有哪些模组"都靠这张表。
+        var installedGames = _source.ListInstalledGames(location.RootPath);
+        if (installedGames.Count > 0)
+        {
+            await _games.UpsertManyAsync(installedGames, cancellationToken).ConfigureAwait(false);
         }
 
         var appIds = _source.ListAppIds(location.RootPath);

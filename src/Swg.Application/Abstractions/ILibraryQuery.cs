@@ -96,9 +96,20 @@ public sealed record RuntimeInfo(
     string Theme);
 
 /// <summary>只读查询：界面拿数据走这里，不直接写 SQL。</summary>
+/// <summary>游戏页一行：装没装、几个模组、其中多少已保护、多少有备份、多少要关注。</summary>
+public sealed record GameRow(
+    long AppId,
+    string Name,
+    long ModCount,
+    long ProtectedCount,
+    long BackupCount,
+    long AttentionCount);
+
 public interface ILibraryQuery
 {
     Task<LibraryStats> GetStatsAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<GameRow>> ListGamesAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ModRow>> ListModsAsync(int limit, int offset, CancellationToken cancellationToken = default);
 

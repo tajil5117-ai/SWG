@@ -46,6 +46,7 @@ public sealed class ShellViewModel : ObservableObject
         NavItems = new ObservableCollection<NavItemViewModel>
         {
             new("overview", "总览", "\uE80F"),
+            new("games", "游戏", "\uE7FC"),
             new("mods", "模组管理", "\uE8B7"),
             new("scan", "扫描中心", "\uE721"),
             new("protection", "保护中心", "\uE72E"),
@@ -105,6 +106,17 @@ public sealed class ShellViewModel : ObservableObject
         _ = LoadCurrentAsync();
     }
 
+    /// <summary>游戏页点进来：切到模组管理并按 AppID 过滤。页面是新建的，所以过滤状态要重新塞进去。</summary>
+    private void OpenGame(long appId, string name)
+    {
+        SelectByKey("mods");
+        if (CurrentPage is ModsViewModel mods)
+        {
+            mods.SetGame(appId, name);
+            _ = mods.EnsureLoadedAsync();
+        }
+    }
+
     public void SelectByKey(string key)
     {
         var item = NavItems.FirstOrDefault(candidate => candidate.Key == key);
@@ -141,6 +153,7 @@ public sealed class ShellViewModel : ObservableObject
     private object CreatePage(NavItemViewModel item) => item.Key switch
     {
         "overview" => new OverviewViewModel(_query, _clock),
+        "games" => new GamesViewModel(_query, OpenGame),
         "mods" => new ModsViewModel(_query),
         "scan" => new ScansViewModel(_query, _scan, _sessions, _clock),
         "protection" => new ProtectionViewModel(_query),

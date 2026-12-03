@@ -23,7 +23,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
     [
         "schema_version", "library_root", "mod", "mod_state", "mod_copy", "file_record",
         "baseline", "baseline_file", "protection_backup", "restore_plan", "restore_item",
-        "workshop_probe", "scan_session", "scan_issue", "operation_log", "db_backup", "setting",
+        "workshop_probe", "scan_session", "scan_issue", "operation_log", "db_backup", "setting", "game",
     ];
 
     [Fact]
@@ -33,10 +33,12 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
 
         var outcome = await database.InitializeAsync(TestContext.Current.CancellationToken);
 
+        // 版本号不再写死：加一次迁移就多一版，测试跟着目录走，不逼着改断言。
+        var expectedVersion = database.Migrations.Count;
         Assert.Equal(0, outcome.FromVersion);
-        Assert.Equal(1, outcome.ToVersion);
-        Assert.Equal(new[] { 1 }, outcome.Applied);
-        Assert.Equal(1, database.SchemaVersion);
+        Assert.Equal(expectedVersion, outcome.ToVersion);
+        Assert.Equal(database.Migrations.Select(m => m.Version).Where(v => v > 0), outcome.Applied);
+        Assert.Equal(expectedVersion, database.SchemaVersion);
 
         var tables = await ReadTableNamesAsync(database);
         foreach (var table in ExpectedTables)
@@ -58,7 +60,7 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
         var outcome = await second.InitializeAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(outcome.Applied);
-        Assert.Equal(1, outcome.ToVersion);
+        Assert.Equal(second.Migrations.Count, outcome.ToVersion);
     }
 
     [Fact]
@@ -98,17 +100,17 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
 
         var broken = new List<Migration>(database.Migrations)
         {
-            new(2, "broken", "CREATE TABLE temp_table(id INTEGER PRIMARY KEY); INSERT INTO not_a_table VALUES (1);"),
+            new(3, "broken", "CREATE TABLE temp_table(id INTEGER PRIMARY KEY); INSERT INTO not_a_table VALUES (1);"),
         };
 
         await using var upgraded = new SwgDatabase(options, broken);
         var error = await Assert.ThrowsAsync<MigrationFailedException>(
             () => upgraded.InitializeAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(2, error.Version);
+        Assert.Equal(3, error.Version);
 
         var runner = new MigrationRunner(upgraded.Open, broken);
-        Assert.Equal(1, await runner.GetCurrentVersionAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(database.Migrations.Count, await runner.GetCurrentVersionAsync(TestContext.Current.CancellationToken));
 
         await using var connection = upgraded.Open();
         await using var command = connection.CreateCommand();
@@ -125,16 +127,18 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
             await first.InitializeAsync(TestContext.Current.CancellationToken);
         }
 
-        var withNext = new List<Migration>(MigrationCatalog.FromAssembly())
+        var existing = MigrationCatalog.FromAssembly();
+        var nextVersion = existing.Count + 1;
+        var withNext = new List<Migration>(existing)
         {
-            new(2, "add_setting_note", "ALTER TABLE setting ADD COLUMN note TEXT;"),
+            new(nextVersion, "add_setting_note", "ALTER TABLE setting ADD COLUMN note TEXT;"),
         };
 
         await using var upgraded = new SwgDatabase(options, withNext);
         await upgraded.InitializeAsync(TestContext.Current.CancellationToken);
 
-        Assert.True(File.Exists($"{options.DatabasePath}.bak-001"));
-        Assert.Equal(2, upgraded.SchemaVersion);
+        Assert.True(File.Exists($"{options.DatabasePath}.bak-{existing.Count:000}"));
+        Assert.Equal(nextVersion, upgraded.SchemaVersion);
     }
 
     [Fact]

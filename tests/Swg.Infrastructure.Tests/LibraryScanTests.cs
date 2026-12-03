@@ -30,7 +30,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _database.DisposeAsync();
 
     private LibraryScanService NewService(FakeWorkshopSource source)
-        => new(source, _mods, _roots, _copies, new FixedClock(), new CollectingLogger());
+        => new(source, _mods, _roots, _copies, new GameRepository(_database), new FixedClock(), new CollectingLogger());
 
     private static WorkshopItemSnapshot Item(
         long appId,
@@ -217,6 +217,8 @@ public sealed class LibraryScanTests : IAsyncLifetime
         public bool IsLibraryOnline(string libraryPath) => !Offline.Contains(libraryPath);
 
         public IReadOnlyList<long> ListAppIds(string steamRoot) => Apps;
+
+        public IReadOnlyList<InstalledGame> ListInstalledGames(string steamRoot) => [];
 
         public WorkshopSourceResult ReadApp(string steamRoot, long appId)
             => new(appId, Items.TryGetValue(appId, out var items) ? items : [], []);

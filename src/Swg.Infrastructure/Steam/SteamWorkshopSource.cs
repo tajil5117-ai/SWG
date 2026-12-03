@@ -1,4 +1,5 @@
 using Swg.Application.Abstractions;
+using Swg.Domain.Model;
 
 namespace Swg.Infrastructure.Steam;
 
@@ -22,6 +23,31 @@ public sealed class SteamWorkshopSource(SteamWorkshopReader reader) : IWorkshopS
     public bool IsLibraryOnline(string libraryPath) => Directory.Exists(Path.Combine(libraryPath, "steamapps"));
 
     public IReadOnlyList<long> ListAppIds(string steamRoot) => reader.ListAppIds(steamRoot);
+
+    public IReadOnlyList<InstalledGame> ListInstalledGames(string steamRoot)
+    {
+        var seenAt = DateTimeOffset.UtcNow;
+        var games = new List<InstalledGame>();
+        foreach (var library in reader.ListLibraries(steamRoot))
+        {
+            var steamapps = Path.Combine(library.Path, "steamapps");
+            if (!Directory.Exists(steamapps))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(steamapps, "appmanifest_*.acf", SearchOption.TopDirectoryOnly))
+            {
+                var game = AppManifestFile.ParseFile(file, library.Path, seenAt);
+                if (game is not null)
+                {
+                    games.Add(game);
+                }
+            }
+        }
+
+        return games;
+    }
 
     public WorkshopSourceResult ReadApp(string steamRoot, long appId)
     {

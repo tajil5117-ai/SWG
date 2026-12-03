@@ -23,6 +23,9 @@ public interface IWorkshopSource
     IReadOnlyList<long> ListAppIds(string steamRoot);
 
     WorkshopSourceResult ReadApp(string steamRoot, long appId);
+
+    /// <summary>本机已安装的游戏（steamapps/appmanifest_*.acf）。读不到名字就退回 App ID，不编。</summary>
+    IReadOnlyList<InstalledGame> ListInstalledGames(string steamRoot);
 }
 
 public sealed record SteamLocation(string RootPath, string Source);

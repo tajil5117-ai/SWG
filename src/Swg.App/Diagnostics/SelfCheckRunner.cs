@@ -36,9 +36,9 @@ public static class SelfCheckRunner
             Pump();
 
             var failures = new List<string>();
-            if (viewModel.NavItems.Count != 8)
+            if (viewModel.NavItems.Count != 9)
             {
-                failures.Add($"导航项应为 8，实际 {viewModel.NavItems.Count}");
+                failures.Add($"导航项应为 9（含「游戏」页），实际 {viewModel.NavItems.Count}");
             }
 
             if (Math.Abs(window.MinWidth - 1120) > 0.1 || Math.Abs(window.MinHeight - 680) > 0.1)
@@ -96,10 +96,49 @@ public static class SelfCheckRunner
             Pump();
             Capture(window, Path.Combine(outputDirectory, "page-overview.png"));
 
+            viewModel.SelectByKey("games");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+            if (viewModel.CurrentPage is GamesViewModel games && games.Games.Count == 0)
+            {
+                failures.Add("游戏页：一个已安装游戏都没读到（应先跑一次 --library-scan）。");
+            }
+
+            Capture(window, Path.Combine(outputDirectory, "page-games.png"));
+
             viewModel.SelectByKey("mods");
             viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
             Pump();
             Capture(window, Path.Combine(outputDirectory, "page-mods.png"));
+
+            // 点游戏 → 进模组管理并只显示该 AppID：这是这个页面唯一真正的交互，必须点一次。
+            viewModel.SelectByKey("games");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+            if (viewModel.CurrentPage is GamesViewModel gamesPage)
+            {
+                var firstGame = gamesPage.Games.FirstOrDefault(g => g.HasMods);
+                if (firstGame is null)
+                {
+                    failures.Add("游戏页：没有任何游戏带工坊模组，点进去的过滤没法验证。");
+                }
+                else
+                {
+                    gamesPage.OpenCommand.Execute(firstGame);
+                    viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    Pump();
+                    if (viewModel.CurrentPage is not ModsViewModel filtered || !filtered.HasGameFilter)
+                    {
+                        failures.Add($"游戏页：点了「{firstGame.Name}」没有进到按游戏过滤的模组页。");
+                    }
+                    else if (filtered.Rows.Count == 0)
+                    {
+                        failures.Add($"游戏页：进到「{firstGame.Name}」后一个模组都没显示。");
+                    }
+
+                    Capture(window, Path.Combine(outputDirectory, "page-mods-filtered.png"));
+                }
+            }
 
             // 扫描中心要证明"点了按钮真会跑一次扫描"，而不是截一张空表。
             viewModel.SelectByKey("scan");
