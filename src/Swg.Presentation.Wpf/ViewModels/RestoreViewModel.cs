@@ -6,47 +6,135 @@ using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
 
+/// <summary>
+/// 恢复向导：①选对象 → ②选来源 → ③恢复计划 → ④确认 → ⑤执行 → ⑥结果。
+/// 只接受“校验通过的独立备份”；恢复成功与保护状态分开显示，不合并成一个“已恢复”。
+/// </summary>
 public sealed class RestoreViewModel : ObservableObject, IPageLoadable
 {
     private readonly ILibraryQuery _query;
     private readonly RestoreService _restore;
-    private string _status = "只有校验通过的独立备份才能作为恢复来源。";
-    private string? _pendingPlanText;
-    private long? _pendingPlanId;
-    private bool _busy;
+    private readonly IFileTree? _tree;
+    private readonly Action<string>? _navigate;
 
-    public RestoreViewModel(ILibraryQuery query, RestoreService restore)
+    private int _step = 1;
+    private bool _busy;
+    private string _status = "只有校验通过的独立备份才能作为恢复来源。";
+    private BackupRowView? _selectedBackup;
+    private SourceRow? _selectedSource;
+    private string _planText = string.Empty;
+    private string _confirmText = string.Empty;
+    private string _resultText = string.Empty;
+    private string _protectText = string.Empty;
+    private long? _planId;
+    private bool _planReady;
+
+    public RestoreViewModel(ILibraryQuery query, RestoreService restore, IFileTree? tree = null, Action<string>? navigate = null)
     {
         _query = query;
         _restore = restore;
-        Backups = new ObservableCollection<BackupRowView>();
-        Plans = new ObservableCollection<RestorePlanRowView>();
-        PlanCommand = new RelayCommand(p => _ = CreatePlanAsync(p as BackupRowView), p => p is BackupRowView && !_busy);
-        ExecuteCommand = new RelayCommand(p => _ = ExecuteAsync(p as RestorePlanRowView), p => p is RestorePlanRowView && !_busy);
-        ConfirmCommand = new RelayCommand(_ => _ = ConfirmAsync(), _ => _pendingPlanId is not null && !_busy);
-        CancelCommand = new RelayCommand(_ => ClearPending(), _ => _pendingPlanId is not null);
+        _tree = tree;
+        _navigate = navigate;
+        Backups = [];
+        Sources = [];
+        Items = [];
+        Plans = [];
+        SelectModCommand = new RelayCommand(p => _ = SelectModAsync(p as BackupRowView), p => p is BackupRowView && !_busy);
+        ChooseSourceCommand = new RelayCommand(p => SelectSource(p as SourceRow), p => p is SourceRow { Available: true } && !_busy);
+        ToConfirmCommand = new RelayCommand(ToConfirm, () => _step == 3 && _planId is not null && !_busy);
+        BuildPlanCommand = new RelayCommand(() => _ = BuildPlanAsync(), () => _selectedSource is not null && !_busy);
+        BackCommand = new RelayCommand(GoBack, () => _step is 2 or 3 or 4 && !_busy);
+        ConfirmCommand = new RelayCommand(() => _ = ConfirmAsync(), () => _step == 4 && _planId is not null && !_busy);
+        RestartCommand = new RelayCommand(Restart);
+        OpenProtectionCommand = new RelayCommand(() => _navigate?.Invoke("protection"), () => _navigate is not null);
     }
 
+    // ---- 数据 ----
     public ObservableCollection<BackupRowView> Backups { get; }
+
+    public ObservableCollection<SourceRow> Sources { get; }
+
+    public ObservableCollection<RestoreItemRowView> Items { get; }
 
     public ObservableCollection<RestorePlanRowView> Plans { get; }
 
-    public ICommand PlanCommand { get; }
+    public ICommand SelectModCommand { get; }
 
-    public ICommand ExecuteCommand { get; }
+    public ICommand ChooseSourceCommand { get; }
+
+    public ICommand ToConfirmCommand { get; }
+    public ICommand BuildPlanCommand { get; }
+
+    public ICommand BackCommand { get; }
 
     public ICommand ConfirmCommand { get; }
 
-    public ICommand CancelCommand { get; }
+    public ICommand RestartCommand { get; }
+
+    public ICommand OpenProtectionCommand { get; }
+
+    // ---- 步骤 ----
+    public int Step
+    {
+        get => _step;
+        private set
+        {
+            if (SetProperty(ref _step, value))
+            {
+                RaiseStepFlags();
+            }
+        }
+    }
+
+    public bool IsStep1 => Step == 1;
+
+    public bool IsStep2 => Step == 2;
+
+    public bool IsStep3 => Step == 3;
+
+    public bool IsStep4 => Step == 4;
+
+    public bool IsStep5 => Step == 5;
+
+    public bool IsStep6 => Step == 6;
+
+    public string StepText => Step switch
+    {
+        1 => "第 1 步 / 共 6 步：选要恢复的模组",
+        2 => "第 2 步 / 共 6 步：选恢复来源",
+        3 => "第 3 步 / 共 6 步：看恢复计划",
+        4 => "第 4 步 / 共 6 步：确认执行",
+        5 => "第 5 步 / 共 6 步：正在执行",
+        _ => "第 6 步 / 共 6 步：结果",
+    };
+
+    public string SelectedModText => _selectedBackup is null ? string.Empty : $"{_selectedBackup.Name}（AppID {_selectedBackup.AppId} / {_selectedBackup.WorkshopId}）";
+
+    public string PlanText { get => _planText; private set => SetProperty(ref _planText, value); }
+
+    public string ConfirmText { get => _confirmText; private set => SetProperty(ref _confirmText, value); }
+
+    public string ResultText { get => _resultText; private set => SetProperty(ref _resultText, value); }
+
+    public string ProtectText { get => _protectText; private set => SetProperty(ref _protectText, value); }
 
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
 
-    public string? PendingPlanText { get => _pendingPlanText; private set => SetProperty(ref _pendingPlanText, value); }
+    public bool IsBusy
+    {
+        get => _busy;
+        private set
+        {
+            if (SetProperty(ref _busy, value))
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
 
-    public bool HasPending => _pendingPlanId is not null;
+    public bool PlanReady { get => _planReady; private set => SetProperty(ref _planReady, value); }
 
-    public bool IsBusy { get => _busy; private set { if (SetProperty(ref _busy, value)) { CommandManager.InvalidateRequerySuggested(); } } }
-
+    // ---- 加载 ----
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -67,7 +155,7 @@ public sealed class RestoreViewModel : ObservableObject, IPageLoadable
 
             Status = Backups.Count == 0
                 ? "没有可用的恢复来源：独立备份必须先通过 SHA-256 校验。"
-                : $"可用恢复来源 {Backups.Count} 份（全部已校验）。";
+                : $"可选 {Backups.Count} 份已校验的独立备份。";
         }
         catch (Exception ex)
         {
@@ -75,9 +163,76 @@ public sealed class RestoreViewModel : ObservableObject, IPageLoadable
         }
     }
 
-    private async Task CreatePlanAsync(BackupRowView? backup)
+    // ---- ① 选对象 ----
+    private async Task SelectModAsync(BackupRowView? backup)
     {
-        if (backup is null || backup.AppId is null || backup.WorkshopId is null)
+        if (backup is null)
+        {
+            return;
+        }
+
+        _selectedBackup = backup;
+        _selectedSource = null;
+        IsBusy = true;
+        try
+        {
+            var sources = await _query.ListBackupSourcesAsync(backup.ModId).ConfigureAwait(true);
+            Sources.Clear();
+            var priority = 1;
+            foreach (var row in sources)
+            {
+                var available = row.VerifyState == "verified";
+                Sources.Add(new SourceRow(
+                    priority++,
+                    "独立备份",
+                    row.Root,
+                    row.VerifyState == "verified" ? "已校验" : row.VerifyState == "failed" ? "校验失败" : "未校验",
+                    available,
+                    available ? "可用于恢复" : "结论不可靠，不能作为来源",
+                    row));
+            }
+
+            // 硬链接不作为恢复来源：它和原件共用同一份数据（UI 规范 §12.5）。
+            Sources.Add(new SourceRow(priority, "硬链接保护", "（与原件共用同一份数据）", "不适用", false, "不是独立副本，恢复不了被改坏的内容", null));
+            Sources.Add(new SourceRow(priority + 1, "Steam 重新下载", "（重新订阅后由 Steam 拉取）", "不适用", false, "本工具不代为下载，只能给出建议", null));
+
+            OnPropertyChanged(nameof(SelectedModText));
+            Step = 2;
+            Status = $"{backup.Name}：{Sources.Count(s => s.Available)} 份可用来源。";
+        }
+        catch (Exception ex)
+        {
+            Status = $"读取来源失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ---- ② 选来源 ----
+    private void SelectSource(SourceRow? source)
+    {
+        if (source is null || !source.Available)
+        {
+            return;
+        }
+
+        _selectedSource = source;
+        Step = 3;
+        Status = $"已选来源：{source.KindText} · {source.VerifyText}。";
+        _ = BuildPlanAsync();
+    }
+
+    // ---- ③ 计划 ----
+    private async Task BuildPlanAsync()
+    {
+        if (_selectedBackup is null || _selectedSource?.Backup is null)
+        {
+            return;
+        }
+
+        if (_selectedBackup.AppId is not { } appId || !long.TryParse(_selectedBackup.WorkshopId, out var workshopId))
         {
             Status = "这份备份的模组缺少 AppID / WorkshopID，无法定位恢复目标。";
             return;
@@ -86,16 +241,41 @@ public sealed class RestoreViewModel : ObservableObject, IPageLoadable
         IsBusy = true;
         try
         {
-            var plan = await Task.Run(() => _restore.BuildPlan(backup.ModId, backup.AppId.Value, long.Parse(backup.WorkshopId))).ConfigureAwait(true);
-            if (plan.Planned)
-            {
-                Status = $"已生成恢复计划 #{plan.PlanId}：{plan.FileCount} 个文件 / {Format.Size(plan.TotalBytes)}，目标 {plan.TargetDirectory}。确认后才会动文件。";
-                await LoadAsync().ConfigureAwait(true);
-            }
-            else
+            var backup = _selectedSource.Backup;
+            var plan = await Task.Run(() => _restore.BuildPlan(backup.ModId, appId, workshopId)).ConfigureAwait(true);
+            if (!plan.Planned)
             {
                 Status = $"未生成计划：{plan.Reason}";
+                Step = 2;
+                return;
             }
+
+            _planId = plan.PlanId;
+            var planIdValue = plan.PlanId ?? 0;
+            Items.Clear();
+            var items = await _query.ListRestoreItemsAsync(planIdValue).ConfigureAwait(true);
+            var overwrite = 0;
+            foreach (var item in items)
+            {
+                var exists = _tree?.FileExists(item.TargetPath) ?? false;
+                if (exists)
+                {
+                    overwrite++;
+                }
+
+                Items.Add(new RestoreItemRowView(item, exists));
+            }
+
+            PlanReady = true;
+            PlanText = $"来源：{backup.Root}{Environment.NewLine}"
+                       + $"目标：{plan.TargetDirectory}{Environment.NewLine}"
+                       + $"文件：{plan.FileCount} 个 / {Format.Size(plan.TotalBytes)}{Environment.NewLine}"
+                       + $"会覆盖已有文件：{overwrite} 个（原文件先改名留档，不直接删）";
+            ConfirmText = $"即将把 {plan.FileCount} 个文件恢复到 {plan.TargetDirectory}。{Environment.NewLine}"
+                          + $"其中 {overwrite} 个位置已有同名文件，会被改名成 *.swg-bak-<时间> 保留；"
+                          + $"每个文件先复制到临时文件、比对 SHA-256 通过后才替换。{Environment.NewLine}"
+                          + "恢复不会改变订阅状态，也不等于保护已经重建。";
+            Status = $"计划 #{plan.PlanId} 已生成，等你确认。";
         }
         catch (Exception ex)
         {
@@ -107,39 +287,69 @@ public sealed class RestoreViewModel : ObservableObject, IPageLoadable
         }
     }
 
-    private Task ExecuteAsync(RestorePlanRowView? plan)
+    // ---- ④→⑤→⑥ ----
+    private void ToConfirm()
     {
-        if (plan is null)
-        {
-            return Task.CompletedTask;
-        }
-
-        _pendingPlanId = plan.Id;
-        PendingPlanText = $"计划 #{plan.Id}：{plan.TotalFiles} 个文件 / {plan.TotalSize}，状态 {plan.Status}。执行时会先把原文件改名留档，再逐文件校验后替换。";
-        OnPropertyChanged(nameof(HasPending));
-        CommandManager.InvalidateRequerySuggested();
-        return Task.CompletedTask;
-    }
-
-    private async Task ConfirmAsync()
-    {
-        if (_pendingPlanId is not { } id)
+        if (_planId is null)
         {
             return;
         }
 
+        Step = 4;
+    }
+
+    private void GoBack()
+    {
+        Step = Step switch
+        {
+            4 => 3,
+            3 => 2,
+            _ => 1,
+        };
+        if (Step <= 2)
+        {
+            PlanReady = false;
+            _planId = null;
+        }
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_planId is not { } planId)
+        {
+            return;
+        }
+
+        Step = 5;
         IsBusy = true;
         try
         {
-            var outcome = await Task.Run(() => _restore.Execute(id)).ConfigureAwait(true);
-            Status = $"计划 #{id} 执行结果：{outcome.Status}，成功 {outcome.Restored} 个，失败 {outcome.Failed} 个。"
-                     + (outcome.Issues.Count == 0 ? string.Empty : "问题：" + string.Join("；", outcome.Issues));
-            ClearPending();
+            var outcome = await Task.Run(() => _restore.Execute(planId)).ConfigureAwait(true);
+            var restored = outcome.Restored;
+            var failed = outcome.Failed;
+
+            ResultText = $"恢复结果：{(outcome.Status == "succeeded" ? "全部成功" : outcome.Status == "needs_review" ? "部分成功，需复核" : outcome.Status)}{Environment.NewLine}"
+                         + $"成功 {restored} 个文件，失败 {failed} 个。"
+                         + (outcome.Issues.Count == 0 ? string.Empty : $"{Environment.NewLine}问题：{string.Join("；", outcome.Issues)}");
+
+            // 保护状态单独取，不和“恢复成功”混在一起。
+            var mod = await _query.FindModAsync(_selectedBackup?.ModId ?? 0L).ConfigureAwait(true);
+            ProtectText = mod is null
+                ? "保护状态：读不到档案，未重建保护。"
+                : $"保护状态：{StatusLabels.Protection(mod.Protection).Text}"
+                  + (mod.Protection == Swg.Domain.Model.ProtectionState.ProtectedLink
+                      ? "（硬链接仍指向原数据，是否需要重建由你决定）"
+                      : "（恢复不会自动重建保护，可在保护中心重新建立）");
+
+            Step = 6;
+            Status = $"计划 #{planId} 已执行。";
             await LoadAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            Status = $"执行失败：{ex.Message}";
+            ResultText = $"执行失败：{ex.Message}";
+            ProtectText = "保护状态：未检查。";
+            Step = 6;
         }
         finally
         {
@@ -147,13 +357,63 @@ public sealed class RestoreViewModel : ObservableObject, IPageLoadable
         }
     }
 
-    private void ClearPending()
+    private void Restart()
     {
-        _pendingPlanId = null;
-        PendingPlanText = null;
-        OnPropertyChanged(nameof(HasPending));
+        _selectedBackup = null;
+        _selectedSource = null;
+        _planId = null;
+        PlanReady = false;
+        Sources.Clear();
+        Items.Clear();
+        ResultText = string.Empty;
+        ProtectText = string.Empty;
+        Step = 1;
+        Status = "重新开始：先选一个要恢复的模组。";
+    }
+
+    private void RaiseStepFlags()
+    {
+        foreach (var name in new[] { nameof(IsStep1), nameof(IsStep2), nameof(IsStep3), nameof(IsStep4), nameof(IsStep5), nameof(IsStep6), nameof(StepText) })
+        {
+            OnPropertyChanged(name);
+        }
+
         CommandManager.InvalidateRequerySuggested();
     }
+}
+
+public sealed class SourceRow(int priority, string kindText, string path, string verifyText, bool available, string note, BackupRow? backup)
+{
+    public int Priority { get; } = priority;
+
+    public string KindText { get; } = kindText;
+
+    public string Path { get; } = path;
+
+    public string VerifyText { get; } = verifyText;
+
+    public bool Available { get; } = available;
+
+    public string Note { get; } = note;
+
+    public BackupRow? Backup { get; } = backup;
+
+    public string AvailabilityText => Available ? "可用" : "不可用";
+
+    public string AvailabilityKind => Available ? "success" : "neutral";
+
+    public string ActionText => Available ? "用它恢复" : "—";
+}
+
+public sealed class RestoreItemRowView(RestoreItemRow row, bool exists)
+{
+    public string RelativePath => System.IO.Path.GetFileName(row.TargetPath);
+
+    public string TargetPath => row.TargetPath;
+
+    public string StateText => exists ? "将被替换（原文件留档）" : "新建";
+
+    public string StateKind => exists ? "warning" : "success";
 }
 
 public sealed class RestorePlanRowView(RestorePlanRow row)
@@ -184,7 +444,4 @@ public sealed class RestorePlanRowView(RestorePlanRow row)
     };
 
     public int TotalFiles => row.TotalFiles;
-
-    /// <summary>只有"待确认"的计划才给执行入口；已完成/需复核的计划不给假按钮。</summary>
-    public bool CanExecute => row.Status == "planned";
 }

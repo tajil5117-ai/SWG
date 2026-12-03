@@ -42,11 +42,17 @@ public sealed class RelayCommand : ICommand
     {
     }
 
-    public event EventHandler? CanExecuteChanged;
+    /// <summary>挂到 CommandManager 上：业务状态变了（_busy、_step 等）按钮才会重新问一次能不能点。</summary>
+    public event EventHandler? CanExecuteChanged
+    {
+        add => CommandManager.RequerySuggested += value;
+        remove => CommandManager.RequerySuggested -= value;
+    }
 
     public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
 
     public void Execute(object? parameter) => _execute(parameter);
 
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    /// <summary>命令状态可能变了：让 WPF 统一重问一遍所有按钮。自定义事件不能直接 Invoke，走 CommandManager。</summary>
+    public void RaiseCanExecuteChanged() => CommandManager.InvalidateRequerySuggested();
 }

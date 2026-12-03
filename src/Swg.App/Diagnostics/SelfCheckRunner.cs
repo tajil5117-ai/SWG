@@ -180,12 +180,62 @@ public static class SelfCheckRunner
 
             Capture(window, Path.Combine(outputDirectory, "page-scan.png"));
 
-            foreach (var page in new[] { "protection", "restore", "stats", "logs", "settings" })
+            foreach (var page in new[] { "protection", "stats", "logs", "settings" })
             {
                 viewModel.SelectByKey(page);
                 viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
                 Pump();
                 Capture(window, Path.Combine(outputDirectory, $"page-{page}.png"));
+            }
+
+            // 恢复向导：走到"计划"这一步就停，不执行——自检不许动文件。
+            viewModel.SelectByKey("restore");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+            if (viewModel.CurrentPage is RestoreViewModel restorePage)
+            {
+                Capture(window, Path.Combine(outputDirectory, "page-restore.png"));
+                if (restorePage.Backups.Count == 0)
+                {
+                    failures.Add("恢复向导：没有已校验的独立备份，第 1 步选对象无法验证。");
+                }
+                else
+                {
+                    restorePage.SelectModCommand.Execute(restorePage.Backups[0]);
+                    WaitUntil(() => !restorePage.IsBusy && restorePage.Step >= 2, 10);
+                    Pump();
+                    if (restorePage.Step != 2)
+                    {
+                        failures.Add("恢复向导：选了模组但没有进入第 2 步选来源。");
+                    }
+
+                    Capture(window, Path.Combine(outputDirectory, "page-restore-sources.png"));
+                    var source = restorePage.Sources.FirstOrDefault(row => row.Available);
+                    if (source is null)
+                    {
+                        failures.Add("恢复向导：有备份却没有任何可用来源。");
+                    }
+                    else
+                    {
+                        restorePage.ChooseSourceCommand.Execute(source);
+                        WaitUntil(() => !restorePage.IsBusy && restorePage.Step >= 3, 15);
+                        Pump();
+                        if (restorePage.Step != 3)
+                        {
+                            failures.Add("恢复向导：选了来源但没有生成恢复计划。");
+                        }
+
+                        Capture(window, Path.Combine(outputDirectory, "page-restore-plan.png"));
+
+                        // 再点"返回"，确认能退回第 2 步而不是卡死。
+                        restorePage.BackCommand.Execute(null);
+                        Pump();
+                        if (restorePage.Step != 2)
+                        {
+                            failures.Add("恢复向导：从计划页返回没有回到选来源。");
+                        }
+                    }
+                }
             }
 
             viewModel.SelectByKey("overview");
@@ -276,6 +326,17 @@ public static class SelfCheckRunner
         }
 
         return null;
+    }
+
+    /// <summary>等某个条件成立，最多等 timeoutSeconds 秒；超时交给调用方报失败，这里不抛。</summary>
+    private static void WaitUntil(Func<bool> condition, int timeoutSeconds)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            Pump();
+            System.Threading.Thread.Sleep(50);
+        }
     }
 
     private static void Pump()
