@@ -7,6 +7,10 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -20,14 +24,20 @@
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0">
             <Button Style="{StaticResource Button.Primary}" Content="快速扫描" Command="{Binding StartQuickCommand}" />
             <Button Style="{StaticResource Button.Ghost}" Content="刷新记录" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
-            <TextBlock Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="16,0,0,0"
-                       Text="{Binding LastResult}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
-        <TextBlock Grid.Row="2" Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="扫描记录" />
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16">
+            <StackPanel>
+                <TextBlock Text="{Binding OverviewText}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding LastResult}" />
+            </StackPanel>
+        </Border>
 
-        <DataGrid Grid.Row="3" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
-                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Sessions}" RowHeight="44">
+        <TextBlock Grid.Row="3" Style="{StaticResource Text.SectionTitle}" Margin="0,18,0,8" Text="扫描记录" />
+
+        <DataGrid Grid.Row="4" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Sessions}" RowHeight="40" MaxHeight="240"
+                  Visibility="{Binding HasSessions, Converter={StaticResource BoolToVis}}">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="开始" Binding="{Binding StartedAt}" Width="180" />
                 <DataGridTextColumn Header="结束" Binding="{Binding FinishedAt}" Width="180" />
@@ -45,6 +55,30 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <TextBlock Grid.Row="4" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0" Text="{Binding Status}" />
+        <TextBlock Grid.Row="5" Style="{StaticResource Text.SectionTitle}" Margin="0,18,0,8" Text="{Binding IssueSummary}" />
+
+        <Grid Grid.Row="6">
+            <DataGrid Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="200"
+                      HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Issues}" RowHeight="34"
+                      Visibility="{Binding HasIssues, Converter={StaticResource BoolToVis}}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="类型" Binding="{Binding Severity}" Width="90" />
+                    <DataGridTextColumn Header="维度" Binding="{Binding Dimension}" Width="80" />
+                    <DataGridTextColumn Header="内容" Binding="{Binding Title}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+
+        <Border Grid.Row="7" Style="{StaticResource Card}" Margin="0,16,0,0" Padding="16" VerticalAlignment="Top">
+            <StackPanel>
+                <TextBlock Text="两种扫描的区别" Style="{StaticResource Text.SectionTitle}" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Text="快速扫描：读 Steam 库清单、appmanifest、appworkshop_*.acf 与工坊目录，更新订阅与文件两维状态，不重算 SHA-256，约 1 秒。完整扫描：在快速扫描基础上重算全部文件哈希、对比基线、校验独立备份与硬链接关系——比快速扫描慢得多，本阶段还没接。" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Text="扫描只读：发现状态变化只记录、只通知，不删、不改、不移动任何模组文件；拿不到的信息一律标“未知”，不会当成“已下架”或“没有”。" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Grid.Row="8" Style="{StaticResource Text.Secondary}" Margin="0,10,0,0" Text="{Binding Status}" />
     </Grid>
 </UserControl>

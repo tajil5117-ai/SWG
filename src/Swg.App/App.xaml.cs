@@ -202,7 +202,8 @@ public partial class App : global::System.Windows.Application
                             scanCode == 0 ? "succeeded" : "failed",
                             scan.Summary.ItemCount,
                             scan.Summary.Issues.Count,
-                            null)
+                            null,
+                            scan.Summary.Issues)
                         .GetAwaiter().GetResult();
                 }
                 catch (Exception ex)

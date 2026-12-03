@@ -22,11 +22,22 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
         _sessions = sessions;
         _clock = clock;
         Sessions = new ObservableCollection<ScanSessionRowView>();
+        Issues = new ObservableCollection<ScanIssueRow>();
         StartQuickCommand = new RelayCommand(_ => _ = StartQuickAsync(), _ => !_busy);
         RefreshCommand = new RelayCommand(_ => _ = LoadAsync());
     }
 
     public ObservableCollection<ScanSessionRowView> Sessions { get; }
+
+    public ObservableCollection<ScanIssueRow> Issues { get; }
+
+    public bool HasSessions => Sessions.Count > 0;
+
+    public bool HasIssues => Issues.Count > 0;
+
+    public string OverviewText { get; private set; } = "还没跑过扫描。";
+
+    public string IssueSummary => Issues.Count == 0 ? "这次扫描没有记录问题。" : $"这次扫描记录了 {Issues.Count} 条问题：";
 
     public ICommand StartQuickCommand { get; }
 
@@ -52,6 +63,25 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
         {
             Sessions.Add(new ScanSessionRowView(row));
         }
+
+        Issues.Clear();
+        foreach (var issue in await _query.ListScanIssuesAsync(0, 200, cancellationToken).ConfigureAwait(true))
+        {
+            Issues.Add(issue);
+        }
+
+        var latest = rows.Count > 0 ? rows[0] : null;
+        OverviewText = latest is null
+            ? "还没跑过扫描。第一次扫描会读取 Steam 库清单、appmanifest 与工坊目录，大约 1 秒。"
+            : $"上次扫描：{latest.StartedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}，{latest.Kind switch { "quick" => "快速扫描", "full" => "完整扫描", _ => latest.Kind }}，" +
+              $"{latest.Status switch { "succeeded" => "已完成", "failed" => "失败", "interrupted" => "中断", _ => latest.Status }}，" +
+              $"扫了 {latest.FilesScanned} 个条目、发现 {latest.IssuesFound} 条问题" +
+              (latest.FinishedAt is null ? "。" : $"，用时 {(latest.FinishedAt.Value - latest.StartedAt).TotalSeconds:0.0} 秒。");
+
+        OnPropertyChanged(nameof(HasSessions));
+        OnPropertyChanged(nameof(HasIssues));
+        OnPropertyChanged(nameof(OverviewText));
+        OnPropertyChanged(nameof(IssueSummary));
     }
 
     private async Task StartQuickAsync()
@@ -66,12 +96,12 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
             await _sessions.FinishAsync(sessionId.Value, _clock.UtcNow,
                 summary.SteamLocated ? "succeeded" : "failed",
                 summary.ItemCount, summary.Issues.Count,
-                summary.SteamLocated ? null : "没有找到 Steam 安装目录").ConfigureAwait(true);
+                summary.SteamLocated ? null : "没有找到 Steam 安装目录",
+                summary.Issues).ConfigureAwait(true);
 
             LastResult = summary.SteamLocated
                 ? $"本次扫描：{summary.AppCount} 个游戏 / {summary.ItemCount} 个物品，新增 {summary.Created}，更新 {summary.Updated}，问题 {summary.Issues.Count} 条，用时 {summary.Duration.TotalSeconds:0.0} 秒。"
                 : "本次扫描：没找到 Steam 安装目录，未改动任何档案。";
-            Status = LastResult;
             await LoadAsync().ConfigureAwait(true);
         }
         catch (Exception ex)

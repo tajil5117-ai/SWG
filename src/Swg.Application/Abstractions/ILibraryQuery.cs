@@ -95,6 +95,9 @@ public sealed record ScanSessionRow(
     int IssuesFound,
     string? Error);
 
+/// <summary>一次扫描发现的一条问题。</summary>
+public sealed record ScanIssueRow(long Id, string Severity, string Dimension, string Title, string? Detail);
+
 /// <summary>设置页要展示的运行时事实，全部来自真实配置，不猜。</summary>
 public sealed record RuntimeInfo(
     string Version,
@@ -142,4 +145,7 @@ public interface ILibraryQuery
     Task<IReadOnlyList<RestorePlanRow>> ListRestorePlansAsync(int limit, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ScanSessionRow>> ListScanSessionsAsync(int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>某次扫描发现的问题；sessionId 传 0 表示最近一次。</summary>
+    Task<IReadOnlyList<ScanIssueRow>> ListScanIssuesAsync(long sessionId, int limit, CancellationToken cancellationToken = default);
 }
