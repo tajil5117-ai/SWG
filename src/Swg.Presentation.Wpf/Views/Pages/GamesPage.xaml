@@ -2,8 +2,34 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent">
-    <Grid Margin="32,24,32,0">
+    <UserControl.Resources>
+        <Style x:Key="GameRowContainer" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Bg.Hover}" />
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Bg.NavSelected}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="32,24,32,0" Grid.IsSharedSizeScope="True">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -12,41 +38,128 @@
         <StackPanel Grid.Row="0">
             <TextBlock Style="{StaticResource Text.PageTitle}" Text="游戏" />
             <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap"
-                       Text="只列本机已经安装、且有 Steam 工坊内容的游戏。点一行进去看它的模组；这里只读，不动文件。" />
-            <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,16" Text="{Binding CountText}" />
+                       Text="只列本机已经安装的游戏。点一行进去看它的模组；这里只读，不动文件。" />
         </StackPanel>
 
-        <DataGrid Grid.Row="1" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
-                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Games}" RowHeight="48">
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Header="游戏" Width="2*">
-                    <DataGridTemplateColumn.CellTemplate>
+        <Grid Grid.Row="1" Margin="0,16,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center"
+                       Text="{Binding CountText}" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBlock Text="排序" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox Width="150" Height="32" VerticalContentAlignment="Center"
+                          ItemsSource="{Binding SortOptions}"
+                          SelectedValuePath="Key" SelectedValue="{Binding SelectedSort, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+        </Grid>
+
+        <!-- 表头：与行共用列宽，保证数字对齐 -->
+        <Border Grid.Row="2" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource Brush.Border.Default}"
+                Background="{DynamicResource Brush.Grid.Header}" Padding="12,0">
+            <Grid Height="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="56" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Mods" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Protect" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Backup" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Attention" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Playtime" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Played" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Size" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Action" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="2" Text="游戏" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="模组" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="64" />
+                <TextBlock Grid.Column="4" Text="已保护" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="64" />
+                <TextBlock Grid.Column="5" Text="备份" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="64" />
+                <TextBlock Grid.Column="6" Text="关注" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="64" />
+                <TextBlock Grid.Column="7" Text="游玩时长" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="96" />
+                <TextBlock Grid.Column="8" Text="最近游玩" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="104" />
+                <TextBlock Grid.Column="9" Text="占用" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="88" />
+                <TextBlock Grid.Column="10" Text="操作" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="108" />
+            </Grid>
+        </Border>
+
+        <ListBox Grid.Row="3" Margin="0,0,0,0" ItemsSource="{Binding Games}" Background="Transparent"
+                 BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 VirtualizingPanel.ScrollUnit="Pixel"
+                 ItemContainerStyle="{DynamicResource GameRowContainer}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Height="72" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}"
+                            Background="Transparent" Padding="12,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="56" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Mods" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Protect" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Backup" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Attention" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Playtime" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Played" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Size" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Action" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 1:1 封面 -->
+                            <Grid Grid.Column="0" Width="56" Height="56">
+                                <Rectangle RadiusX="6" RadiusY="6" Visibility="{Binding HasCover, Converter={StaticResource BoolToVis}}">
+                                    <Rectangle.Fill>
+                                        <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <Border CornerRadius="6" Background="{DynamicResource Brush.Bg.SurfaceAlt}"
+                                        Visibility="{Binding HasCover, Converter={StaticResource InverseBoolToVis}}">
+                                    <TextBlock Text="{Binding Initial}" Style="{StaticResource Text.SectionTitle}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding AppIdText}" Style="{StaticResource Text.Caption}" />
                             </StackPanel>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTextColumn Header="工坊模组" Binding="{Binding ModCountText}" Width="110" />
-                <DataGridTextColumn Header="已保护" Binding="{Binding ProtectedText}" Width="100" />
-                <DataGridTextColumn Header="独立备份" Binding="{Binding BackupText}" Width="100" />
-                <DataGridTextColumn Header="需要关注" Binding="{Binding AttentionText}" Width="110" />
-                <DataGridTemplateColumn Header="操作" Width="140">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <Button Style="{StaticResource Button.Secondary}" Height="28" Content="查看模组"
+
+                            <TextBlock Grid.Column="3" Text="{Binding ModCountText}" MinWidth="64" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock Grid.Column="4" Text="{Binding ProtectedText}" MinWidth="64" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                            <TextBlock Grid.Column="5" Text="{Binding BackupText}" MinWidth="64" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                            <TextBlock Grid.Column="6" Text="{Binding AttentionText}" MinWidth="64" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock Grid.Column="7" Text="{Binding PlaytimeText}" MinWidth="96" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                            <TextBlock Grid.Column="8" Text="{Binding LastPlayedText}" MinWidth="104" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                            <TextBlock Grid.Column="9" Text="{Binding SizeText}" MinWidth="88" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+
+                            <Button Grid.Column="10" Style="{StaticResource Button.Secondary}" Height="28" MinWidth="108"
+                                    Content="查看模组" HorizontalAlignment="Right"
                                     Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Visibility="{Binding HasMods, Converter={StaticResource BoolToVis}}" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-            </DataGrid.Columns>
-        </DataGrid>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
 
-        <TextBlock Grid.Row="2" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0" TextWrapping="Wrap"
-                   Text="没有模组的游戏也列出来——装了就装上了，只是还没订工坊内容。" />
+        <TextBlock Grid.Row="4" Style="{StaticResource Text.Secondary}" Margin="0,10,0,12" TextWrapping="Wrap"
+                   Text="没有模组的游戏也列出来——装了就装上了，只是还没订工坊内容。游玩记录来自本机 userdata，读不到就显示「—」。" />
     </Grid>
 </UserControl>

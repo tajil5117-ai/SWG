@@ -1,21 +1,28 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Swg.Application.Abstractions;
+using Swg.Application.Games;
 using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
 
 /// <summary>
-/// 游戏页：本机装了哪些游戏、每个游戏有几个模组。
-/// 点一行进模组管理，只显示这个 AppID 下的模组 —— 不改变任何数据，只是换个看法。
+/// 游戏页：本机装了哪些游戏、每个游戏有几个模组、玩了多久。
+/// 排序只换顺序，不动数据；点一行进模组管理按 AppID 过滤。
 /// </summary>
 public sealed class GamesViewModel : ObservableObject, IPageLoadable
 {
     private readonly ILibraryQuery _query;
     private readonly Action<long, string>? _openGame;
+    private readonly List<GameRow> _rows = [];
     private bool _loaded;
     private bool _busy;
     private string _countText = "尚未加载";
+    private string _selectedSort = "lastPlayed";
 
     public GamesViewModel(ILibraryQuery query)
         : this(query, null)
@@ -39,6 +46,28 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
 
     public ICommand OpenCommand { get; }
 
+    /// <summary>排序项：值 → 中文。第一项是默认（最近玩的在前）。</summary>
+    public IReadOnlyList<SortOption> SortOptions { get; } =
+    [
+        new("lastPlayed", "最近游玩"),
+        new("playtime", "游玩时长"),
+        new("size", "占用大小"),
+        new("name", "名称"),
+        new("mods", "模组数量"),
+    ];
+
+    public string SelectedSort
+    {
+        get => _selectedSort;
+        set
+        {
+            if (SetProperty(ref _selectedSort, value))
+            {
+                ApplySort();
+            }
+        }
+    }
+
     public string CountText { get => _countText; private set => SetProperty(ref _countText, value); }
 
     public bool IsBusy { get => _busy; private set => SetProperty(ref _busy, value); }
@@ -50,17 +79,9 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
         IsBusy = true;
         try
         {
-            var rows = await _query.ListGamesAsync(cancellationToken).ConfigureAwait(true);
-            Games.Clear();
-            foreach (var row in rows)
-            {
-                Games.Add(new GameRowViewModel(row));
-            }
-
-            CountText = Games.Count == 0
-                ? "还没有读到已安装的游戏——先在扫描中心跑一次扫描。"
-                : $"共 {Games.Count} 个已安装游戏，其中 {Games.Count(g => g.ModCount > 0)} 个有工坊模组。";
-            OnPropertyChanged(nameof(IsEmpty));
+            _rows.Clear();
+            _rows.AddRange(await _query.ListGamesAsync(cancellationToken).ConfigureAwait(true));
+            ApplySort();
             _loaded = true;
         }
         finally
@@ -71,7 +92,33 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
 
     public Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
         => _loaded ? Task.CompletedTask : LoadAsync(cancellationToken);
+
+    private void ApplySort()
+    {
+        var sort = SelectedSort switch
+        {
+            "playtime" => GameSort.Playtime,
+            "size" => GameSort.Size,
+            "name" => GameSort.Name,
+            "mods" => GameSort.ModCount,
+            _ => GameSort.LastPlayed,
+        };
+
+        var sorted = GameSorter.Sort(_rows, sort);
+        Games.Clear();
+        foreach (var row in sorted)
+        {
+            Games.Add(new GameRowViewModel(row));
+        }
+
+        CountText = _rows.Count == 0
+            ? "还没有读到已安装的游戏——先在扫描中心跑一次扫描。"
+            : $"共 {_rows.Count} 个已安装游戏，其中 {_rows.Count(g => g.ModCount > 0)} 个有工坊模组。当前按「{SortOptions.First(o => o.Key == SelectedSort).Label}」排序。";
+        OnPropertyChanged(nameof(IsEmpty));
+    }
 }
+
+public sealed record SortOption(string Key, string Label);
 
 public sealed class GameRowViewModel(GameRow row)
 {
@@ -83,11 +130,74 @@ public sealed class GameRowViewModel(GameRow row)
 
     public long ModCount => row.ModCount;
 
-    public string ModCountText => row.ModCount == 0 ? "—" : $"{row.ModCount} 个模组";
+    public string ModCountText => row.ModCount == 0 ? "—" : row.ModCount.ToString("N0", CultureInfo.CurrentCulture);
 
-    public string ProtectedText => row.ProtectedCount == 0 ? "—" : row.ProtectedCount.ToString();
-    public string BackupText => row.BackupCount == 0 ? "—" : row.BackupCount.ToString();
-    public string AttentionText => row.AttentionCount == 0 ? "—" : row.AttentionCount.ToString();
-    public bool HasAttention => row.AttentionCount > 0;
+    public string ProtectedText => row.ProtectedCount == 0 ? "—" : row.ProtectedCount.ToString(CultureInfo.CurrentCulture);
+    public string BackupText => row.BackupCount == 0 ? "—" : row.BackupCount.ToString(CultureInfo.CurrentCulture);
+    public string AttentionText => row.AttentionCount == 0 ? "—" : row.AttentionCount.ToString(CultureInfo.CurrentCulture);
     public bool HasMods => row.ModCount > 0;
+
+    /// <summary>游玩时长按小时显示，不到 1 小时显示分钟；读不到就"—"而不是 0。</summary>
+    public string PlaytimeText => row.PlaytimeMinutes switch
+    {
+        null => "—",
+        < 60 => $"{row.PlaytimeMinutes} 分钟",
+        _ => $"{row.PlaytimeMinutes.Value / 60.0:0.#} 小时",
+    };
+
+    public string LastPlayedText => row.LastPlayed is { } last
+        ? last.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.CurrentCulture)
+        : "—";
+
+    public string SizeText => row.SizeBytes is { } bytes and > 0
+        ? FormatSize(bytes)
+        : "—";
+
+    /// <summary>1:1 封面：竖版库图按 UniformToFill 裁成正方形，文件坏了就退回占位块。</summary>
+    public ImageSource? Cover
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(row.CoverPath) || !File.Exists(row.CoverPath))
+            {
+                return null;
+            }
+
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+                image.DecodePixelWidth = 128;
+                image.UriSource = new Uri(row.CoverPath);
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch (Exception exception) when (exception is IOException or NotSupportedException or ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
+    public bool HasCover => Cover is not null;
+
+    /// <summary>没有封面时画一个带首字母的方块，不留空洞、也不假装有图。</summary>
+    public string Initial => string.IsNullOrWhiteSpace(row.Name) ? "?" : row.Name[..1].ToUpperInvariant();
+
+    private static string FormatSize(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        double value = bytes;
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        return $"{value:0.#} {units[unit]}";
+    }
 }

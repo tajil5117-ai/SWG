@@ -98,16 +98,18 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
         await using var database = new SwgDatabase(options);
         await database.InitializeAsync(TestContext.Current.CancellationToken);
 
+        // 版本号写死会在加迁移后失效（V003 存在时"3"已经跑过，坏脚本根本不会执行）。
+        var brokenVersion = database.Migrations.Count + 1;
         var broken = new List<Migration>(database.Migrations)
         {
-            new(3, "broken", "CREATE TABLE temp_table(id INTEGER PRIMARY KEY); INSERT INTO not_a_table VALUES (1);"),
+            new(brokenVersion, "broken", "CREATE TABLE temp_table(id INTEGER PRIMARY KEY); INSERT INTO not_a_table VALUES (1);"),
         };
 
         await using var upgraded = new SwgDatabase(options, broken);
         var error = await Assert.ThrowsAsync<MigrationFailedException>(
             () => upgraded.InitializeAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(3, error.Version);
+        Assert.Equal(brokenVersion, error.Version);
 
         var runner = new MigrationRunner(upgraded.Open, broken);
         Assert.Equal(database.Migrations.Count, await runner.GetCurrentVersionAsync(TestContext.Current.CancellationToken));

@@ -103,7 +103,11 @@ public sealed record GameRow(
     long ModCount,
     long ProtectedCount,
     long BackupCount,
-    long AttentionCount);
+    long AttentionCount,
+    long? SizeBytes,
+    long? PlaytimeMinutes,
+    DateTimeOffset? LastPlayed,
+    string? CoverPath);
 
 public interface ILibraryQuery
 {
