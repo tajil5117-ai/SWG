@@ -30,7 +30,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _database.DisposeAsync();
 
     private LibraryScanService NewService(FakeWorkshopSource source)
-        => new(source, _mods, _roots, _copies, new GameRepository(_database), new FixedClock(), new CollectingLogger());
+        => new(source, _mods, _roots, _copies, new GameRepository(_database), new Swg.Infrastructure.Steam.WorkshopMetadataReader(), new FixedClock(), new CollectingLogger());
 
     private static WorkshopItemSnapshot Item(
         long appId,

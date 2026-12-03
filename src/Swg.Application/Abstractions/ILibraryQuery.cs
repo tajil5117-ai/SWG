@@ -8,6 +8,8 @@ public sealed record ModRow(
     long? AppId,
     string? WorkshopId,
     string Name,
+    string? DisplayName,
+    string? IconPath,
     string? Author,
     SubscriptionState Subscription,
     PlatformState Platform,

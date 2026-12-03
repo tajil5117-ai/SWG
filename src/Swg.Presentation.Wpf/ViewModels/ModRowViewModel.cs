@@ -1,3 +1,6 @@
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Swg.Application.Abstractions;
 
 namespace Swg.Presentation.Wpf.ViewModels;
@@ -9,7 +12,23 @@ public sealed class ModRowViewModel(ModRow row)
 
     public long? AppId => Row.AppId;
 
-    public string Name => Row.Name;
+    /// <summary>有作者给的名字就显示它，否则退回“工坊物品 id”——不编、不翻译。</summary>
+    public string Name => string.IsNullOrWhiteSpace(Row.DisplayName) ? Row.Name : Row.DisplayName!;
+
+    /// <summary>作者给的名字与本名不同时，把原始名放在副信息里，方便对账。</summary>
+    public string OriginalName { get; } = string.IsNullOrWhiteSpace(row.DisplayName) || row.DisplayName == row.Name
+        ? string.Empty
+        : row.Name;
+
+    public bool HasOriginalName { get; } = !string.IsNullOrWhiteSpace(row.DisplayName) && row.DisplayName != row.Name;
+
+    public ImageSource? Icon { get; } = LoadIcon(row.IconPath);
+
+    public bool HasIcon => Icon is not null;
+
+    public string Initial { get; } = string.IsNullOrWhiteSpace(row.DisplayName)
+        ? (row.Name.Length > 0 ? row.Name[..1] : "?")
+        : row.DisplayName![..1];
 
     public string Source => Row.AppId is { } appId && Row.WorkshopId is { } workshop
         ? $"Steam · {appId}/{workshop}"
@@ -67,5 +86,29 @@ public sealed class ModRowViewModel(ModRow row)
 
         return Row.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
             || (Row.WorkshopId?.Contains(search, StringComparison.Ordinal) ?? false);
+    }
+
+    private static ImageSource? LoadIcon(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 96;
+            image.UriSource = new Uri(path, UriKind.Absolute);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException or System.IO.FileFormatException)
+        {
+            return null;
+        }
     }
 }

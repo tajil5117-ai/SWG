@@ -49,17 +49,34 @@
                 <DataGridTemplateColumn Header="名称" Width="*">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
-                                               Text="{Binding SubscriptionText}" />
-                                    <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
-                                               Text="　·　" />
-                                    <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
-                                               Text="{Binding Source}" />
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="4" Margin="0,0,10,0"
+                                        Background="{DynamicResource Brush.Bg.SurfaceAlt}"
+                                        Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}">
+                                    <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                </Border>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="4" Margin="0,0,10,0"
+                                        Background="{DynamicResource Brush.Bg.SurfaceAlt}"
+                                        Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVis}}">
+                                    <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
+                                                   Text="{Binding SubscriptionText}" />
+                                        <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
+                                                   Text="　·　" />
+                                        <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
+                                                   Text="{Binding Source}" />
+                                    </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

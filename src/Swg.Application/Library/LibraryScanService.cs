@@ -31,6 +31,7 @@ public sealed class LibraryScanService
     private readonly ILibraryRootRepository _roots;
     private readonly IModCopyRepository _copies;
     private readonly IGameRepository _games;
+    private readonly IModMetadataReader _metadata;
     private readonly IClock _clock;
     private readonly IAppLogger _logger;
 
@@ -40,6 +41,7 @@ public sealed class LibraryScanService
         ILibraryRootRepository roots,
         IModCopyRepository copies,
         IGameRepository games,
+        IModMetadataReader metadata,
         IClock clock,
         IAppLogger logger)
     {
@@ -48,6 +50,7 @@ public sealed class LibraryScanService
         _roots = roots;
         _copies = copies;
         _games = games;
+        _metadata = metadata;
         _clock = clock;
         _logger = logger;
     }
@@ -109,18 +112,35 @@ public sealed class LibraryScanService
                 var workshopId = item.WorkshopId.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 var existing = await _mods.FindByWorkshopIdAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
 
-                var mod = existing ?? new Mod(
-                    0,
-                    appId,
-                    workshopId,
-                    $"工坊物品 {workshopId}",
-                    null,
-                    ModSource.Workshop,
-                    item.ContentPath is null ? IdentityConfidence.Provisional : IdentityConfidence.Confirmed,
-                    startedAt,
-                    null,
-                    null,
-                    false);
+                // 名字和图标来自模组自己的内容目录；读不到就保留“工坊物品 id”，不编。
+                var contentDirectory = item.ContentPath
+                    ?? (item.LibraryPath is { } libraryPath && item.RelativePath is { } relativePath
+                        ? System.IO.Path.Combine(libraryPath, relativePath)
+                        : null);
+                var presentation = contentDirectory is null
+                    ? new ModPresentation(null, null)
+                    : _metadata.Read(contentDirectory);
+
+                var mod = existing is null
+                    ? new Mod(
+                        0,
+                        appId,
+                        workshopId,
+                        $"工坊物品 {workshopId}",
+                        null,
+                        ModSource.Workshop,
+                        item.ContentPath is null ? IdentityConfidence.Provisional : IdentityConfidence.Confirmed,
+                        startedAt,
+                        null,
+                        null,
+                        false,
+                        presentation.DisplayName,
+                        presentation.IconPath)
+                    : existing with
+                    {
+                        DisplayName = presentation.DisplayName ?? existing.DisplayName,
+                        IconPath = presentation.IconPath ?? existing.IconPath,
+                    };
 
                 var modId = await _mods.UpsertAsync(mod, cancellationToken).ConfigureAwait(false);
                 if (existing is null)

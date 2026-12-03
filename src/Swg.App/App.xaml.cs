@@ -99,6 +99,7 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IWorkshopSource, SteamWorkshopSource>();
         collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
         collection.AddSingleton<IGameRepository, GameRepository>();
+        collection.AddSingleton<IModMetadataReader, WorkshopMetadataReader>();
         collection.AddSingleton<IModCopyRepository, ModCopyRepository>();
         collection.AddSingleton<LibraryScanService>();
         collection.AddSingleton<ThemeService>();

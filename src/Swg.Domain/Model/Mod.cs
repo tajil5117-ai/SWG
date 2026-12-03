@@ -29,7 +29,9 @@ public sealed record Mod(
     DateTimeOffset FirstSeenAt,
     string? UserTag,
     string? UserNote,
-    bool UserHidden)
+    bool UserHidden,
+    string? DisplayName = null,
+    string? IconPath = null)
 {
     public bool IsWorkshop => Source == ModSource.Workshop;
 }
