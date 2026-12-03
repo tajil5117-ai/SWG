@@ -14,6 +14,7 @@ using Swg.Application.Restore;
 using Swg.Application.Protection;
 using Swg.Infrastructure.Data;
 using Swg.Infrastructure.Data.Migrations;
+using Swg.Infrastructure.Data.Queries;
 using Swg.Infrastructure.Data.Repositories;
 using Swg.Infrastructure.FileSystem;
 using Swg.Infrastructure.Steam;
@@ -63,6 +64,7 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton(sp => new SwgDatabase(
             sp.GetRequiredService<DatabaseOptions>()));
         collection.AddSingleton<IModRepository, ModRepository>();
+        collection.AddSingleton<ILibraryQuery, SqliteLibraryQuery>();
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();
         collection.AddSingleton<IFileIdentityProbe, FileIdentityProbe>();

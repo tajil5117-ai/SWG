@@ -90,6 +90,21 @@ public static class SelfCheckRunner
                 Pump();
             }
 
+            // 先把两个真实页面的数据装上再截图：空页面截图不能证明"接上了数据"。
+            viewModel.SelectByKey("overview");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+            Capture(window, Path.Combine(outputDirectory, "page-overview.png"));
+
+            viewModel.SelectByKey("mods");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+            Capture(window, Path.Combine(outputDirectory, "page-mods.png"));
+
+            viewModel.SelectByKey("overview");
+            viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Pump();
+
             var darkPath = Path.Combine(outputDirectory, "shell-dark.png");
             Capture(window, darkPath);
 

@@ -3,6 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:vm="clr-namespace:Swg.Presentation.Wpf.ViewModels"
+        xmlns:pages="clr-namespace:Swg.Presentation.Wpf.Views.Pages"
+        xmlns:ui="clr-namespace:Swg.Presentation.Wpf.Controls"
         Title="SWG — Steam Workshop Guardian"
         Width="1440" Height="900" MinWidth="1120" MinHeight="680"
         WindowStartupLocation="CenterScreen"
@@ -23,6 +25,14 @@
             <Setter Property="Height" Value="30" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
         </Style>
+
+        <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
+            <pages:OverviewPage />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:ModsViewModel}">
+            <pages:ModsPage />
+        </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:PagePlaceholderViewModel}">
             <StackPanel Margin="24,20,24,24">
