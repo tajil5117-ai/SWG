@@ -1,37 +1,123 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Library;
 using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
 
-public sealed class OverviewViewModel(ILibraryQuery query, IClock clock) : ObservableObject
+/// <summary>
+/// 总览。一屏之内要回答四个问题：装了几个游戏、发现几个模组、保护了多少、有没有要处理的。
+/// 扫描入口放在首屏，并且第一次打开（一条档案都没有）时直接把话说清楚。
+/// </summary>
+public sealed class OverviewViewModel : ObservableObject
 {
+    private readonly ILibraryQuery _query;
+    private readonly IClock _clock;
+    private readonly LibraryScanService? _scan;
+    private readonly IScanSessionStore? _sessions;
+    private readonly Action<string>? _navigate;
+
     private bool _loaded;
     private bool _busy;
+    private string _gameCount = "—";
     private string _modCount = "—";
-    private string _attentionCount = "—";
     private string _protectedCount = "—";
-    private string _backupCount = "—";
+    private string _attentionCount = "—";
     private string _summary = "正在读取资料库…";
     private string _attentionHint = string.Empty;
+    private string _lastScanTime = "还没有扫描记录";
+    private string _lastScanDetail = "点右上角「立即扫描」，程序只读取 Steam 目录，不改任何文件。";
+    private string _lastScanStatus = "未扫描";
+    private string _lastScanKind = "neutral";
+    private double _lastScanProgress;
+    private bool _needsFirstScan;
+    private bool _hasAttention;
+    private bool _hasTopGames;
+    private string _scanButtonText = "立即扫描";
+
+    public OverviewViewModel(
+        ILibraryQuery query,
+        IClock clock,
+        LibraryScanService? scan = null,
+        IScanSessionStore? sessions = null,
+        Action<string>? navigate = null)
+    {
+        _query = query;
+        _clock = clock;
+        _scan = scan;
+        _sessions = sessions;
+        _navigate = navigate;
+        ScanCommand = new RelayCommand(() => _ = ScanAsync(), () => !_busy);
+        OpenModsCommand = new RelayCommand(() => _navigate?.Invoke("mods"));
+        OpenProtectionCommand = new RelayCommand(() => _navigate?.Invoke("protection"));
+        OpenRestoreCommand = new RelayCommand(() => _navigate?.Invoke("restore"));
+        OpenGamesCommand = new RelayCommand(() => _navigate?.Invoke("games"));
+        OpenScansCommand = new RelayCommand(() => _navigate?.Invoke("scan"));
+    }
+
+/// <summary>总览里的一行“某个游戏有多少模组”。</summary>
+public sealed class TopGameRow(long appId, string name, long modCount, Action open)
+{
+    public long AppId { get; } = appId;
+
+    public string Name { get; } = name;
+
+    public string ModCountText { get; } = $"{modCount} 个模组";
+
+    public ICommand OpenCommand { get; } = new RelayCommand(open);
+}
 
     public ObservableCollection<ModRowViewModel> Attention { get; } = [];
 
     public ObservableCollection<string> RecentOperations { get; } = [];
 
-    public string ModCount { get => _modCount; private set => SetProperty(ref _modCount, value); }
+    /// <summary>模组最多的五个游戏；点一行就去模组页只看它。</summary>
+    public ObservableCollection<TopGameRow> TopGames { get; } = [];
 
-    public string AttentionCount { get => _attentionCount; private set => SetProperty(ref _attentionCount, value); }
+    public ICommand ScanCommand { get; }
+
+    public ICommand OpenModsCommand { get; }
+
+    public ICommand OpenProtectionCommand { get; }
+
+    public ICommand OpenRestoreCommand { get; }
+
+    public ICommand OpenGamesCommand { get; }
+
+    public ICommand OpenScansCommand { get; }
+
+    public string GameCount { get => _gameCount; private set => SetProperty(ref _gameCount, value); }
+
+    public string ModCount { get => _modCount; private set => SetProperty(ref _modCount, value); }
 
     public string ProtectedCount { get => _protectedCount; private set => SetProperty(ref _protectedCount, value); }
 
-    public string BackupCount { get => _backupCount; private set => SetProperty(ref _backupCount, value); }
+    public string AttentionCount { get => _attentionCount; private set => SetProperty(ref _attentionCount, value); }
 
     public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
 
     public string AttentionHint { get => _attentionHint; private set => SetProperty(ref _attentionHint, value); }
 
-    public bool IsBusy { get => _busy; private set => SetProperty(ref _busy, value); }
+    public string LastScanTime { get => _lastScanTime; private set => SetProperty(ref _lastScanTime, value); }
+
+    public string LastScanDetail { get => _lastScanDetail; private set => SetProperty(ref _lastScanDetail, value); }
+
+    public string LastScanStatus { get => _lastScanStatus; private set => SetProperty(ref _lastScanStatus, value); }
+
+    public string LastScanKind { get => _lastScanKind; private set => SetProperty(ref _lastScanKind, value); }
+
+    public double LastScanProgress { get => _lastScanProgress; private set => SetProperty(ref _lastScanProgress, value); }
+
+    public bool NeedsFirstScan { get => _needsFirstScan; private set => SetProperty(ref _needsFirstScan, value); }
+
+    public bool HasAttention { get => _hasAttention; private set => SetProperty(ref _hasAttention, value); }
+
+    public bool HasTopGames { get => _hasTopGames; private set => SetProperty(ref _hasTopGames, value); }
+
+    public string ScanButtonText { get => _scanButtonText; private set => SetProperty(ref _scanButtonText, value); }
+
+    public bool IsBusy { get => _busy; private set { if (SetProperty(ref _busy, value)) { CommandManager.InvalidateRequerySuggested(); } } }
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {
@@ -40,25 +126,36 @@ public sealed class OverviewViewModel(ILibraryQuery query, IClock clock) : Obser
             return;
         }
 
+        await LoadAsync(cancellationToken).ConfigureAwait(true);
+        _loaded = true;
+    }
+
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
         IsBusy = true;
         try
         {
-            var stats = await query.GetStatsAsync(cancellationToken).ConfigureAwait(true);
+            var stats = await _query.GetStatsAsync(cancellationToken).ConfigureAwait(true);
+            GameCount = stats.GameCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
             ModCount = stats.ModCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
-            AttentionCount = stats.NeedsAttention.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
             ProtectedCount = stats.Protected.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
-            BackupCount = stats.VerifiedBackups.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+            AttentionCount = stats.NeedsAttention.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
 
             Attention.Clear();
-            foreach (var row in await query.ListAttentionAsync(6, cancellationToken).ConfigureAwait(true))
+            foreach (var row in await _query.ListAttentionAsync(6, cancellationToken).ConfigureAwait(true))
             {
                 Attention.Add(new ModRowViewModel(row));
             }
 
-            AttentionHint = Attention.Count == 0 ? "没有需要处理的问题项。" : $"共 {stats.NeedsAttention} 项需要处理，下面列出前 {Attention.Count} 项。";
+            HasAttention = Attention.Count > 0;
+            AttentionHint = stats.NeedsAttention == 0
+                ? "没有需要处理的问题项。"
+                : $"共 {stats.NeedsAttention} 项需要处理，下面列出前 {Attention.Count} 项。";
+
+            await LoadLastScanAsync(cancellationToken).ConfigureAwait(true);
 
             RecentOperations.Clear();
-            var operations = await query.ListRecentOperationsAsync(6, cancellationToken).ConfigureAwait(true);
+            var operations = await _query.ListRecentOperationsAsync(6, cancellationToken).ConfigureAwait(true);
             foreach (var operation in operations)
             {
                 var local = operation.At.ToLocalTime().ToString("MM-dd HH:mm", System.Globalization.CultureInfo.CurrentCulture);
@@ -70,17 +167,117 @@ public sealed class OverviewViewModel(ILibraryQuery query, IClock clock) : Obser
                 RecentOperations.Add("还没有操作记录");
             }
 
-            Summary = stats.Subscribed == 0 && stats.ModCount == 0
-                ? "资料库是空的，先做一次扫描"
-                : $"共 {stats.ModCount} 个模组，订阅 {stats.Subscribed}，订阅待确认 {stats.UnknownSubscription}，已验证独立备份 {stats.VerifiedBackups} 份";
+            TopGames.Clear();
+            var games = await _query.ListGamesAsync(cancellationToken).ConfigureAwait(true);
+            foreach (var game in games.Where(g => g.ModCount > 0).OrderByDescending(g => g.ModCount).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Take(5))
+            {
+                TopGames.Add(new TopGameRow(game.AppId, game.Name, game.ModCount, () => _navigate?.Invoke($"mods:{game.AppId}|{Uri.EscapeDataString(game.Name)}")));
+            }
 
-            _loaded = true;
+            HasTopGames = TopGames.Count > 0;
+            NeedsFirstScan = stats.ModCount == 0 && stats.GameCount == 0;
+            Summary = stats.GameCount == 0 && stats.ModCount == 0
+                ? "资料库还是空的——先扫一次，才能看到你的游戏和工坊模组。"
+                : $"{stats.GameCount} 个已安装游戏 · {stats.ModCount} 个模组 · 订阅 {stats.Subscribed} · 订阅待确认 {stats.UnknownSubscription}";
         }
         finally
         {
             IsBusy = false;
         }
-
-        _ = clock;
     }
+
+    private async Task LoadLastScanAsync(CancellationToken cancellationToken)
+    {
+        var rows = await _query.ListScanSessionsAsync(1, cancellationToken).ConfigureAwait(true);
+        var last = rows.Count > 0 ? rows[0] : null;
+        if (last is null)
+        {
+            LastScanTime = "还没有扫描记录";
+            LastScanDetail = "第一次扫描会用 1 秒左右读取 Steam 的库清单与工坊目录。";
+            LastScanStatus = "未扫描";
+            LastScanKind = "neutral";
+            LastScanProgress = 0;
+            return;
+        }
+
+        LastScanTime = last.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+        LastScanStatus = last.Status switch
+        {
+            "succeeded" => "已完成",
+            "failed" => "失败",
+            "interrupted" => "中断",
+            _ => last.Status,
+        };
+        LastScanKind = last.Status switch
+        {
+            "succeeded" => "success",
+            "failed" => "danger",
+            "interrupted" => "warning",
+            _ => "neutral",
+        };
+        LastScanProgress = last.Status == "succeeded" ? 100 : 0;
+        LastScanDetail = last.Status == "succeeded"
+            ? $"扫了 {last.FilesScanned} 个模组条目 · 发现 {last.IssuesFound} 个问题"
+            : last.Error ?? "这次扫描没有正常结束，可以再跑一次。";
+    }
+
+    private async Task ScanAsync()
+    {
+        if (_scan is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        ScanButtonText = "扫描中…";
+        var startedAt = _clock.UtcNow;
+        long? sessionId = null;
+        try
+        {
+            sessionId = _sessions is null ? null : await _sessions.StartAsync("quick", startedAt).ConfigureAwait(true);
+            var summary = await _scan.ScanAsync().ConfigureAwait(true);
+
+            if (sessionId is not null && _sessions is not null)
+            {
+                await _sessions.FinishAsync(
+                    sessionId.Value,
+                    _clock.UtcNow,
+                    "succeeded",
+                    summary.ItemCount,
+                    summary.Issues.Count,
+                    null).ConfigureAwait(true);
+            }
+
+            _loaded = false;
+            await LoadAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            if (sessionId is not null && _sessions is not null)
+            {
+                await _sessions.FinishAsync(sessionId.Value, _clock.UtcNow, "failed", 0, 0, ex.Message).ConfigureAwait(true);
+            }
+
+            LastScanStatus = "失败";
+            LastScanKind = "danger";
+            LastScanDetail = ex.Message;
+        }
+        finally
+        {
+            ScanButtonText = "立即扫描";
+            IsBusy = false;
+        }
+    }
+}
+
+/// <summary>总览里的一行“某个游戏有多少模组”；点它跳到模组页并只看这个游戏。</summary>
+public sealed class TopGameRow(long appId, string name, long modCount, Action open)
+{
+    public long AppId { get; } = appId;
+
+    public string Name { get; } = name;
+
+    public string ModCountText { get; } = $"{modCount} 个模组";
+
+    public ICommand OpenCommand { get; } = new RelayCommand(open);
 }

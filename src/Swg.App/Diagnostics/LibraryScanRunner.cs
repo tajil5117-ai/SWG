@@ -10,7 +10,7 @@ namespace Swg.App.Diagnostics;
 /// </summary>
 public static class LibraryScanRunner
 {
-    public static async Task<int> RunAsync(LibraryScanService service, string dataRoot, CancellationToken cancellationToken = default)
+    public static async Task<(int Code, LibraryScanSummary Summary)> RunAsync(LibraryScanService service, string dataRoot, CancellationToken cancellationToken = default)
     {
         var summary = await service.ScanAsync(cancellationToken).ConfigureAwait(false);
 
@@ -36,6 +36,6 @@ public static class LibraryScanRunner
             JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }),
             cancellationToken).ConfigureAwait(false);
 
-        return summary.SteamLocated ? 0 : 1;
+        return (summary.SteamLocated ? 0 : 1, summary);
     }
 }

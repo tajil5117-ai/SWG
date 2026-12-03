@@ -4,59 +4,138 @@
              xmlns:ui="clr-namespace:Swg.Presentation.Wpf.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="32,24,32,24">
-            <TextBlock Style="{StaticResource Text.PageTitle}" Text="总览" />
-            <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0"
-                       Text="{Binding Summary}" />
 
-            <UniformGrid Columns="4" Margin="0,20,0,0">
+            <!-- 标题与主操作：扫描必须一眼看见 -->
+            <Grid>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Text.PageTitle}" Text="总览" />
+                    <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" Text="{Binding Summary}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Style="{StaticResource Button.Ghost}" Height="34" Content="扫描记录"
+                            Command="{Binding OpenScansCommand}" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource Button.Primary}" Height="34" MinWidth="112"
+                            Content="{Binding ScanButtonText}" Command="{Binding ScanCommand}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 第一次打开：把下一步说清楚，不给空白让人猜 -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0"
+                    Visibility="{Binding NeedsFirstScan, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Style="{StaticResource Text.SectionTitle}" Text="资料库是空的，先扫一次" />
+                        <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="扫描只读：读取 Steam 的库清单、appmanifest 和工坊目录，不改动、不删除任何模组文件。扫完这里就会出现你的游戏、模组和保护状态。" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource Button.Primary}" Height="36" MinWidth="132"
+                            VerticalAlignment="Center" Margin="16,0,0,0"
+                            Content="开始第一次扫描" Command="{Binding ScanCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- 四个关键数字 -->
+            <UniformGrid Columns="4" Margin="0,16,0,0">
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Text.Caption}" Text="模组总数" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="已识别游戏" />
+                        <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding GameCount}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="本机已安装" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="已发现模组" />
                         <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding ModCount}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="工坊目录里的条目" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Text.Caption}" Text="需要关注" />
-                        <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding AttentionCount}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Text.Caption}" Text="硬链接保护" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="已建立硬链接保护" />
                         <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding ProtectedCount}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="与原件共用同一份数据" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Text.Caption}" Text="已验证独立备份" />
-                        <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding BackupCount}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="需要关注" />
+                        <TextBlock Style="{StaticResource Text.Metric}" Text="{Binding AttentionCount}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Text="缺失 / 已变 / 下架 / 保护失败" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
 
-            <TextBlock Style="{StaticResource Text.SectionTitle}" Margin="0,28,0,8" Text="需要关注" />
+            <!-- 最近扫描 + 快捷入口 -->
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" VerticalAlignment="Top">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock Style="{StaticResource Text.SectionTitle}" Text="最近扫描" />
+                            <ui:StatusPill HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Text="{Binding LastScanStatus}" Kind="{Binding LastScanKind}" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,10,0,0" Text="{Binding LastScanTime}" />
+                        <ProgressBar Height="4" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding LastScanProgress, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="{Binding LastScanDetail}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Text.SectionTitle}" Text="快捷入口" />
+                        <UniformGrid Columns="2" Margin="0,10,0,0">
+                            <Button Style="{StaticResource Button.Secondary}" Height="30" Margin="0,0,8,8"
+                                    Content="游戏" Command="{Binding OpenGamesCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Height="30" Margin="0,0,0,8"
+                                    Content="模组管理" Command="{Binding OpenModsCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Height="30" Margin="0,0,8,0"
+                                    Content="保护中心" Command="{Binding OpenProtectionCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Height="30"
+                                    Content="恢复中心" Command="{Binding OpenRestoreCommand}" />
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 需要关注：标题 + 一行说明；有内容时下面才出现明细 -->
+            <TextBlock Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="需要关注" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Text.Secondary}" Text="{Binding AttentionHint}" />
-                    <ItemsControl ItemsSource="{Binding Attention}" Margin="0,8,0,0">
+                    <ItemsControl ItemsSource="{Binding Attention}" Margin="0,8,0,0"
+                                  Visibility="{Binding HasAttention, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,6,0,6">
+                                <Grid Margin="0,4,0,4">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="34" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding Name}" />
-                                        <TextBlock Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Tertiary}"
-                                                   Text="{Binding Source}" />
-                                    </StackPanel>
-                                    <ui:StatusPill Grid.Column="1" HorizontalAlignment="Left" Margin="8,0,0,0" Text="{Binding FileText}" Kind="{Binding FileKind}" />
-                                    <ui:StatusPill Grid.Column="2" HorizontalAlignment="Left" Margin="8,0,0,0" Text="{Binding IntegrityText}" Kind="{Binding IntegrityKind}" />
-                                    <ui:StatusPill Grid.Column="3" HorizontalAlignment="Left" Margin="8,0,0,0" Text="{Binding ProtectionText}" Kind="{Binding ProtectionKind}" />
+                                    <Border Grid.Column="0" Width="26" Height="26" CornerRadius="4"
+                                            Background="{DynamicResource Brush.Bg.SurfaceAlt}">
+                                        <TextBlock Text="{Binding Initial}" Style="{StaticResource Text.Caption}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" Margin="8,0,12,0" />
+                                    <ui:StatusPill Grid.Column="2" Margin="0,0,8,0" Text="{Binding FileText}" Kind="{Binding FileKind}" />
+                                    <ui:StatusPill Grid.Column="3" Margin="0,0,8,0" Text="{Binding ProtectionText}" Kind="{Binding ProtectionKind}" />
+                                    <TextBlock Grid.Column="4" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
+                                               Text="{Binding Source}" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -64,16 +143,53 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Style="{StaticResource Text.SectionTitle}" Margin="0,28,0,8" Text="最近操作" />
-            <Border Style="{StaticResource Card}">
-                <ItemsControl ItemsSource="{Binding RecentOperations}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,4" Text="{Binding}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Border>
+            <!-- 模组最多的游戏 + 最近操作，两列排布，避免下半屏空着 -->
+            <Grid Margin="0,20,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,12,0"
+                            Visibility="{Binding HasTopGames, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Style="{StaticResource Text.SectionTitle}" Margin="0,0,0,8" Text="模组最多的游戏" />
+                    <Border Style="{StaticResource Card}">
+                        <ItemsControl ItemsSource="{Binding TopGames}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,3,0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource Text.Caption}" Margin="8,0,12,0"
+                                                   VerticalAlignment="Center" Text="{Binding ModCountText}" />
+                                        <Button Grid.Column="2" Style="{StaticResource Button.Ghost}" Height="26" Content="查看"
+                                                Command="{Binding OpenCommand}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1">
+                    <TextBlock Style="{StaticResource Text.SectionTitle}" Margin="0,0,0,8" Text="最近操作" />
+                    <Border Style="{StaticResource Card}">
+                        <ItemsControl ItemsSource="{Binding RecentOperations}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,3,0,3" Text="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -32,7 +32,8 @@ public sealed record LibraryStats(
     int Protected,
     int VerifiedBackups,
     int NeedsAttention,
-    int FailedProtection);
+    int FailedProtection,
+    int GameCount);
 
 public sealed record RecentOperation(
     DateTimeOffset At,

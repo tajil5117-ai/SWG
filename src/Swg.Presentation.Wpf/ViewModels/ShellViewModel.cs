@@ -102,7 +102,7 @@ public sealed class ShellViewModel : ObservableObject
         set => SetProperty(ref _isNavCollapsed, value);
     }
 
-    public string VersionLabel => "0.1.0 · P9 界面接线";
+    public string VersionLabel => "0.1.0 · 开发预览";
 
     public string LibraryStatusLabel => "资料库：未检查";
 
@@ -126,6 +126,17 @@ public sealed class ShellViewModel : ObservableObject
 
     public void SelectByKey(string key)
     {
+        if (key.StartsWith("mods:", StringComparison.Ordinal))
+        {
+            var rest = key["mods:".Length..];
+            var split = rest.Split('|', 2);
+            if (long.TryParse(split[0], out var appId))
+            {
+                OpenGame(appId, split.Length > 1 ? Uri.UnescapeDataString(split[1]) : $"AppID {appId}");
+                return;
+            }
+        }
+
         var item = NavItems.FirstOrDefault(candidate => candidate.Key == key);
         if (item is not null)
         {
@@ -159,7 +170,7 @@ public sealed class ShellViewModel : ObservableObject
 
     private object CreatePage(NavItemViewModel item) => item.Key switch
     {
-        "overview" => new OverviewViewModel(_query, _clock),
+        "overview" => new OverviewViewModel(_query, _clock, _scan, _sessions, key => SelectByKey(key)),
         "games" => new GamesViewModel(_query, OpenGame),
         "mods" => new ModsViewModel(_query, _catalog, _logger),
         "scan" => new ScansViewModel(_query, _scan, _sessions, _clock),

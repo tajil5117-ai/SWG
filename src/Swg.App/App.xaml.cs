@@ -184,10 +184,33 @@ public partial class App : global::System.Windows.Application
         {
             try
             {
-                var scanCode = LibraryScanRunner
-                    .RunAsync(_services.GetRequiredService<LibraryScanService>(), settings.DataRoot)
-                    .GetAwaiter()
-                    .GetResult();
+                // 命令行扫描也要留扫描记录，否则总览的“最近扫描”永远是空的。
+                var sessions = _services.GetRequiredService<IScanSessionStore>();
+                var clock = _services.GetRequiredService<IClock>();
+                var sessionId = sessions.StartAsync("quick", clock.UtcNow).GetAwaiter().GetResult();
+                int scanCode;
+                try
+                {
+                    var scan = LibraryScanRunner
+                        .RunAsync(_services.GetRequiredService<LibraryScanService>(), settings.DataRoot)
+                        .GetAwaiter()
+                        .GetResult();
+                    scanCode = scan.Code;
+                    sessions.FinishAsync(
+                            sessionId,
+                            clock.UtcNow,
+                            scanCode == 0 ? "succeeded" : "failed",
+                            scan.Summary.ItemCount,
+                            scan.Summary.Issues.Count,
+                            null)
+                        .GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    sessions.FinishAsync(sessionId, clock.UtcNow, "failed", 0, 0, ex.Message).GetAwaiter().GetResult();
+                    throw;
+                }
+
                 AppendOperation("scan", "资料库扫描", null, scanCode);
                 Shutdown(scanCode);
             }
