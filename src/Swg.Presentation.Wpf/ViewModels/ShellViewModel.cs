@@ -4,6 +4,7 @@ using Swg.Application.Abstractions;
 using Swg.Application.Backup;
 using Swg.Application.Workshop;
 using Swg.Application.Library;
+using Swg.Application.Scanning;
 using Swg.Application.Restore;
 using Swg.Presentation.Wpf.Infrastructure;
 using Swg.Presentation.Wpf.Services;
@@ -30,6 +31,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IAppLogger _logger;
     private readonly IProtectionTimingStore? _protectionTiming;
     private readonly IProtectionPolicy? _protectionPolicy;
+    private readonly FullScanService? _fullScan;
 
     private NavItemViewModel _selectedItem;
     private object _currentPage;
@@ -49,7 +51,8 @@ public sealed class ShellViewModel : ObservableObject
         IDatabaseBackupService dbBackup,
         IShellLauncher shell,
         IProtectionTimingStore? protectionTiming = null,
-        IProtectionPolicy? protectionPolicy = null)
+        IProtectionPolicy? protectionPolicy = null,
+        FullScanService? fullScan = null)
     {
         Theme = theme;
         _query = query;
@@ -65,6 +68,8 @@ public sealed class ShellViewModel : ObservableObject
         _shell = shell;
         _protectionTiming = protectionTiming;
         _protectionPolicy = protectionPolicy;
+        _fullScan = fullScan;
+        _fullScan = fullScan;
 
         NavItems = new ObservableCollection<NavItemViewModel>
         {
@@ -189,7 +194,7 @@ public sealed class ShellViewModel : ObservableObject
         "overview" => new OverviewViewModel(_query, _clock, _scan, _sessions, key => SelectByKey(key)),
         "games" => new GamesViewModel(_query, OpenGame, _protectionPolicy),
         "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy),
-        "scan" => new ScansViewModel(_query, _scan, _sessions, _clock, _protectionTiming),
+        "scan" => new ScansViewModel(_query, _scan, _sessions, _clock, _protectionTiming, _fullScan),
         "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),
         "stats" => new StatsViewModel(_query),

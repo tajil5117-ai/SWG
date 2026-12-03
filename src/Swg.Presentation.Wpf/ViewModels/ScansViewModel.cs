@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
+using Swg.Application.Scanning;
 using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
@@ -16,14 +17,48 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
     private string _status = "扫描只读取文件系统与 ACF，不改任何模组文件。";
 
     private readonly IProtectionTimingStore? _timing;
+    private readonly FullScanService? _fullScan;
+    private CancellationTokenSource? _fullCancel;
 
-    public ScansViewModel(ILibraryQuery query, LibraryScanService scan, IScanSessionStore sessions, IClock clock, IProtectionTimingStore? timing = null)
+    public ICommand FullScanCommand { get; private set; } = null!;
+
+    public ICommand CancelFullScanCommand { get; private set; } = null!;
+
+    private bool _isFullScanning;
+    public bool IsFullScanning
+    {
+        get => _isFullScanning;
+        private set
+        {
+            if (SetProperty(ref _isFullScanning, value))
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    private string _fullScanText = "完整扫描会重算每个文件的 SHA-256、对比基线、校验每份独立备份，比快速扫描慢很多。";
+    public string FullScanText { get => _fullScanText; private set => SetProperty(ref _fullScanText, value); }
+
+    private double _fullScanPercent;
+    public double FullScanPercent { get => _fullScanPercent; private set => SetProperty(ref _fullScanPercent, value); }
+
+    public ScansViewModel(
+        ILibraryQuery query,
+        LibraryScanService scan,
+        IScanSessionStore sessions,
+        IClock clock,
+        IProtectionTimingStore? timing = null,
+        FullScanService? fullScan = null)
     {
         _query = query;
         _scan = scan;
         _sessions = sessions;
         _timing = timing;
+        _fullScan = fullScan;
         _clock = clock;
+        FullScanCommand = new RelayCommand(_ => _ = RunFullScanAsync(), _ => !_isFullScanning && _fullScan is not null);
+        CancelFullScanCommand = new RelayCommand(_ => _fullCancel?.Cancel(), _ => _isFullScanning);
         Sessions = new ObservableCollection<ScanSessionRowView>();
         Issues = new ObservableCollection<ScanIssueRow>();
         StartQuickCommand = new RelayCommand(_ => _ = StartQuickAsync(), _ => !_busy);
@@ -37,6 +72,46 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
     public bool HasSessions => Sessions.Count > 0;
 
     public bool HasIssues => Issues.Count > 0;
+
+    private async Task RunFullScanAsync()
+    {
+        if (_fullScan is null)
+        {
+            return;
+        }
+
+        _fullCancel = new CancellationTokenSource();
+        IsFullScanning = true;
+        FullScanPercent = 0;
+        FullScanText = "完整扫描开始…";
+        try
+        {
+            var progress = new Progress<FullScanProgress>(p =>
+            {
+                FullScanPercent = p.Percent;
+                FullScanText = p.Text;
+            });
+
+            var summary = await _fullScan.RunAsync(progress, _fullCancel.Token).ConfigureAwait(true);
+            FullScanPercent = 100;
+            FullScanText = summary.OneLine;
+            await LoadAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            FullScanText = "已取消。已扫的部分不作结论，文件一个没动。";
+        }
+        catch (Exception ex)
+        {
+            FullScanText = $"完整扫描失败：{ex.Message}";
+        }
+        finally
+        {
+            IsFullScanning = false;
+            _fullCancel?.Dispose();
+            _fullCancel = null;
+        }
+    }
 
     public string OverviewText { get; private set; } = "还没跑过扫描。";
 

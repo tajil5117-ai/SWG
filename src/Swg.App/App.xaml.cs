@@ -8,6 +8,7 @@ using Swg.App.Startup;
 using Swg.Application.Abstractions;
 using Swg.Application.Rules;
 using Swg.Application.Library;
+using Swg.Application.Scanning;
 using Swg.Application.Backup;
 using Swg.Application.Probe;
 using Swg.Application.Restore;
@@ -90,6 +91,7 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IFileCopyGateway, FileCopier>();
         collection.AddSingleton<IBaselineRepository, BaselineRepository>();
         collection.AddSingleton<IndependentBackupService>();
+        collection.AddSingleton<FullScanService>();
         collection.AddSingleton<IWorkshopProbeGateway, HttpWorkshopProbeGateway>();
         collection.AddSingleton<IWorkshopProbeRepository, WorkshopProbeRepository>();
         collection.AddSingleton<PlatformCheckService>();

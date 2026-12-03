@@ -24,6 +24,11 @@
         <Grid Grid.Row="1" Margin="0,16,0,0">
             <StackPanel Orientation="Horizontal">
                 <Button Style="{StaticResource Button.Primary}" Content="快速扫描" Command="{Binding StartQuickCommand}" />
+                <Button Style="{StaticResource Button.Secondary}" Content="完整扫描" Margin="12,0,0,0"
+                        Command="{Binding FullScanCommand}"
+                        ToolTip="重算每个文件的 SHA-256、对比基线、校验每份独立备份。慢，只读。" />
+                <Button Style="{StaticResource Button.Ghost}" Content="取消" Margin="8,0,0,0"
+                        Command="{Binding CancelFullScanCommand}" />
                 <Button Style="{StaticResource Button.Ghost}" Content="刷新记录" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
             </StackPanel>
             <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -31,13 +36,19 @@
                       IsChecked="{Binding AutoProtect, Mode=TwoWay}" />
         </Grid>
 
-        <TextBlock Grid.Row="1" Style="{StaticResource Text.Caption}" Margin="0,44,0,0"
-                   Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding EstimateText}" />
+
 
         <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16">
             <StackPanel>
                 <TextBlock Text="{Binding OverviewText}" TextWrapping="Wrap" />
                 <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding LastResult}" />
+                <TextBlock Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
+                           Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding EstimateText}" />
+                <TextBlock Style="{StaticResource Text.Caption}" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding FullScanText}" />
+                <ProgressBar Height="4" Margin="0,6,0,0" Maximum="100" Value="{Binding FullScanPercent, Mode=OneWay}"
+                             Background="{DynamicResource Brush.Bg.SurfaceAlt}"
+                             Foreground="{DynamicResource Brush.Accent.Default}"
+                             Visibility="{Binding IsFullScanning, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
         </Border>
 
