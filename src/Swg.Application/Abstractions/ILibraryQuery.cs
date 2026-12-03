@@ -123,6 +123,16 @@ public sealed record GameRow(
     DateTimeOffset? LastPlayed,
     string? CoverPath);
 
+/// <summary>一个模组展开后的明细：本地副本、保护记录、操作记录。全部只读。</summary>
+public sealed record ModCopyRow(string LibraryPath, string RelativePath, long SizeBytes, DateTimeOffset LastSeenAt);
+
+public sealed record ModProtectionRow(string Kind, string Root, string RelativePath, int? FileCount, long? SizeBytes, string VerifyState, DateTimeOffset CreatedAt);
+
+public sealed record ModDetail(
+    IReadOnlyList<ModCopyRow> Copies,
+    IReadOnlyList<ModProtectionRow> Protections,
+    IReadOnlyList<RecentOperation> Operations);
+
 public interface ILibraryQuery
 {
     Task<LibraryStats> GetStatsAsync(CancellationToken cancellationToken = default);
@@ -148,4 +158,6 @@ public interface ILibraryQuery
 
     /// <summary>某次扫描发现的问题；sessionId 传 0 表示最近一次。</summary>
     Task<IReadOnlyList<ScanIssueRow>> ListScanIssuesAsync(long sessionId, int limit, CancellationToken cancellationToken = default);
+
+    Task<ModDetail> GetModDetailAsync(long modId, string? workshopId, CancellationToken cancellationToken = default);
 }

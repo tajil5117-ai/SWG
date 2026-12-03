@@ -111,6 +111,22 @@ public static class SelfCheckRunner
             Pump();
             Capture(window, Path.Combine(outputDirectory, "page-mods.png"));
 
+            // 点开第一行，验证展开区真的把副本/保护/操作记录查出来了。
+            if (viewModel.CurrentPage is ModsViewModel modsPage && modsPage.SelectFirstAsync().GetAwaiter().GetResult() is { } selectedRow)
+            {
+                System.Threading.Thread.Sleep(300);
+                Pump();
+                Capture(window, Path.Combine(outputDirectory, "page-mods-detail.png"));
+                if (!selectedRow.IsDetailLoaded)
+                {
+                    failures.Add("模组展开：选中一行后明细没有加载出来。");
+                }
+            }
+            else
+            {
+                failures.Add("模组展开：列表里没有可选的行，展开无法验证。");
+            }
+
             // 点游戏 → 进模组管理并只显示该 AppID：这是这个页面唯一真正的交互，必须点一次。
             viewModel.SelectByKey("games");
             viewModel.LoadCurrentAsync(CancellationToken.None).GetAwaiter().GetResult();

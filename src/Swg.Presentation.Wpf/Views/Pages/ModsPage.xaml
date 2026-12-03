@@ -50,7 +50,107 @@
 
         <DataGrid Grid.Row="2" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
                   HeadersVisibility="Column" CanUserAddRows="False" SelectionMode="Single"
-                  ItemsSource="{Binding Rows}" RowHeight="48">
+                  ItemsSource="{Binding Rows}" RowHeight="48" RowDetailsVisibilityMode="VisibleWhenSelected"
+                  SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+            <DataGrid.RowDetailsTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource Brush.Bg.SurfaceAlt}" Padding="16,14" Margin="0,0,0,2">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 六维：一维一行，绝不合并成一个“健康度” -->
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="六个独立状态" Style="{StaticResource Text.SectionTitle}" />
+                                <ItemsControl ItemsSource="{Binding Six}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="72" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                                <ui:StatusPill Grid.Column="1" HorizontalAlignment="Left" Text="{Binding Value}" Kind="{Binding Kind}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <!-- 本地副本 -->
+                            <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                                <TextBlock Text="本地副本" Style="{StaticResource Text.SectionTitle}" />
+                                <TextBlock Text="还没有副本记录" Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
+                                           Visibility="{Binding HasCopies, Converter={StaticResource InverseBoolToVis}}" />
+                                <ItemsControl ItemsSource="{Binding Copies}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Style="{StaticResource Text.Caption}" MaxWidth="300" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource Brush.Text.Tertiary}" ToolTip="{Binding LibraryPath}">
+                                                    <Run Text="{Binding LibraryPath}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding SizeText}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <!-- 保护与操作 -->
+                            <StackPanel Grid.Column="2" Margin="16,0,0,0">
+                                <TextBlock Text="保护与备份" Style="{StaticResource Text.SectionTitle}" />
+                                <TextBlock Text="还没有保护记录" Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
+                                           Visibility="{Binding HasProtections, Converter={StaticResource InverseBoolToVis}}" />
+                                <ItemsControl ItemsSource="{Binding Protections}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding KindText}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text=" · " Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                                                    <TextBlock Text="{Binding VerifyText}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                                    <TextBlock Text=" · " Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                                                    <TextBlock Text="{Binding FileCountText}" Style="{StaticResource Text.Caption}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Location}" Style="{StaticResource Text.Caption}" MaxWidth="420"
+                                                           Foreground="{DynamicResource Brush.Text.Tertiary}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Location}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="最近操作" Style="{StaticResource Text.SectionTitle}" Margin="0,10,0,0" />
+                                <TextBlock Text="还没有针对这个模组的操作记录" Style="{StaticResource Text.Caption}" Margin="0,6,0,0"
+                                           Visibility="{Binding HasOperations, Converter={StaticResource InverseBoolToVis}}" />
+                                <ItemsControl ItemsSource="{Binding Operations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,4,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="72" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource Text.Caption}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Action}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Result}" Style="{StaticResource Text.Caption}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </DataGrid.RowDetailsTemplate>
             <DataGrid.Columns>
                 <DataGridTemplateColumn Header="名称" Width="*">
                     <DataGridTemplateColumn.CellTemplate>

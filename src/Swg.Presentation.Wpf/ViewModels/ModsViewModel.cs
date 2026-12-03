@@ -34,6 +34,21 @@ public sealed class ModsViewModel : ObservableObject
 
     public ObservableCollection<ModRowViewModel> Rows { get; } = [];
 
+    private ModRowViewModel? _selectedRow;
+
+    /// <summary>选中某一行才去查它的副本/保护/操作记录，不拖慢首屏。</summary>
+    public ModRowViewModel? SelectedRow
+    {
+        get => _selectedRow;
+        set
+        {
+            if (SetProperty(ref _selectedRow, value) && value is not null)
+            {
+                _ = value.LoadDetailAsync(_query);
+            }
+        }
+    }
+
     public RelayCommand SyncWorkshopCommand { get; }
 
     private bool _syncing;
@@ -135,6 +150,21 @@ public sealed class ModsViewModel : ObservableObject
     }
 
     public bool IsBusy { get => _busy; private set => SetProperty(ref _busy, value); }
+
+    /// <summary>自检用：选中第一行并等它的明细查完。</summary>
+    public async Task<ModRowViewModel?> SelectFirstAsync(CancellationToken cancellationToken = default)
+    {
+        await EnsureLoadedAsync(cancellationToken).ConfigureAwait(true);
+        var first = Rows.FirstOrDefault();
+        if (first is null)
+        {
+            return null;
+        }
+
+        SelectedRow = first;
+        await first.LoadDetailAsync(_query, cancellationToken).ConfigureAwait(true);
+        return first;
+    }
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {

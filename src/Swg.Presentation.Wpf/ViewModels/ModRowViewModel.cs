@@ -2,11 +2,12 @@ using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Swg.Application.Abstractions;
+using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
 
 /// <summary>表格一行。每行最多三个状态标签：文件、完整性、保护（UI 规范 §6.2）。</summary>
-public sealed class ModRowViewModel(ModRow row)
+public sealed class ModRowViewModel(ModRow row) : ObservableObject
 {
     public ModRow Row { get; } = row;
 
@@ -138,4 +139,117 @@ public sealed class ModRowViewModel(ModRow row)
             return null;
         }
     }
+
+    // ---- 展开明细：点开一行才查，不拖慢首屏 ----
+    private bool _detailLoading;
+
+    public System.Collections.ObjectModel.ObservableCollection<DetailStateRow> Six { get; } = [];
+
+    public System.Collections.ObjectModel.ObservableCollection<DetailCopyRow> Copies { get; } = [];
+
+    public System.Collections.ObjectModel.ObservableCollection<DetailProtectionRow> Protections { get; } = [];
+
+    public System.Collections.ObjectModel.ObservableCollection<DetailOperationRow> Operations { get; } = [];
+
+    public bool IsDetailLoaded { get; private set; }
+
+    public string DetailHint { get; private set; } = "展开后读取这个模组的副本、保护与操作记录…";
+
+    public bool HasCopies => Copies.Count > 0;
+
+    public bool HasProtections => Protections.Count > 0;
+
+    public bool HasOperations => Operations.Count > 0;
+
+    public async Task LoadDetailAsync(ILibraryQuery query, CancellationToken cancellationToken = default)
+    {
+        if (IsDetailLoaded || _detailLoading)
+        {
+            return;
+        }
+
+        _detailLoading = true;
+        try
+        {
+            var detail = await query.GetModDetailAsync(Row.Id, Row.WorkshopId, cancellationToken).ConfigureAwait(true);
+
+            Six.Clear();
+            Fill(StatusLabels.Subscription(Row.Subscription), "订阅");
+            Fill(StatusLabels.Platform(Row.Platform), "平台");
+            Fill(StatusLabels.File(Row.File), "文件");
+            Fill(StatusLabels.Integrity(Row.Integrity), "完整性");
+            Fill(StatusLabels.Protection(Row.Protection), "保护");
+            Six.Add(new DetailStateRow("用户管理", StatusLabels.UserManage(Row.UserManage), "neutral"));
+
+            Copies.Clear();
+            foreach (var copy in detail.Copies)
+            {
+                Copies.Add(new DetailCopyRow(copy.LibraryPath, copy.RelativePath, FormatBytes(copy.SizeBytes)));
+            }
+
+            Protections.Clear();
+            foreach (var record in detail.Protections)
+            {
+                Protections.Add(new DetailProtectionRow(
+                    record.Kind == "hard_link" ? "硬链接保护" : "独立备份",
+                    $"{record.Root} · {record.RelativePath}",
+                    record.FileCount is { } count ? $"{count} 个文件" : "—",
+                    record.VerifyState switch
+                    {
+                        "verified" => "已校验",
+                        "failed" => "校验失败",
+                        _ => "未校验",
+                    },
+                    record.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture)));
+            }
+
+            Operations.Clear();
+            foreach (var op in detail.Operations)
+            {
+                Operations.Add(new DetailOperationRow(
+                    op.At.LocalDateTime.ToString("MM-dd HH:mm", System.Globalization.CultureInfo.CurrentCulture),
+                    op.Action,
+                    op.Result));
+            }
+
+            IsDetailLoaded = true;
+            DetailHint = Copies.Count == 0 && Protections.Count == 0 && Operations.Count == 0
+                ? "这个模组还没有副本、保护或操作记录。"
+                : string.Empty;
+            RaiseAll();
+        }
+        finally
+        {
+            _detailLoading = false;
+        }
+    }
+
+    private void Fill((string Text, string Kind) state, string label)
+        => Six.Add(new DetailStateRow(label, state.Text, state.Kind));
+
+    private void RaiseAll()
+    {
+        OnPropertyChanged(nameof(IsDetailLoaded));
+        OnPropertyChanged(nameof(DetailHint));
+        OnPropertyChanged(nameof(HasCopies));
+        OnPropertyChanged(nameof(HasProtections));
+        OnPropertyChanged(nameof(HasOperations));
+    }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024):0.#} MB",
+        _ => $"{bytes / (1024.0 * 1024 * 1024):0.##} GB",
+    };
 }
+
+/// <summary>展开区里一枚状态：标签、值、严重程度（决定颜色）。</summary>
+public sealed record DetailStateRow(string Label, string Value, string Kind);
+
+public sealed record DetailCopyRow(string LibraryPath, string RelativePath, string SizeText);
+
+public sealed record DetailProtectionRow(string KindText, string Location, string FileCountText, string VerifyText, string CreatedText);
+
+public sealed record DetailOperationRow(string TimeText, string Action, string Result);
