@@ -104,7 +104,7 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
         try
         {
             sessionId = await _sessions.StartAsync("quick", startedAt).ConfigureAwait(true);
-            var summary = await Task.Run(() => _scan.ScanAsync(AutoProtect ? AutoProtectLimit : 0, CancellationToken.None)).ConfigureAwait(true);
+            var summary = await Task.Run(() => _scan.ScanAsync(AutoProtect, CancellationToken.None)).ConfigureAwait(true);
             await _sessions.FinishAsync(sessionId.Value, _clock.UtcNow,
                 summary.SteamLocated ? "succeeded" : "failed",
                 summary.ItemCount, summary.Issues.Count,

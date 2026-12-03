@@ -20,6 +20,7 @@ using Swg.Infrastructure.Data.Repositories;
 using Swg.Infrastructure.FileSystem;
 using Swg.Infrastructure.Steam;
 using Swg.Infrastructure.Windows;
+using Swg.Infrastructure.Data.Repositories;
 using Swg.Infrastructure.Logging;
 using Swg.Infrastructure.Time;
 using Swg.Presentation.Wpf.Services;
@@ -73,6 +74,9 @@ public partial class App : global::System.Windows.Application
             sp.GetRequiredService<IClock>(),
             sp.GetRequiredService<IAppLogger>()));
         collection.AddSingleton<IShellLauncher, ShellLauncher>();
+        collection.AddSingleton<ProtectionPolicyStore>();
+        collection.AddSingleton<IProtectionPolicy>(sp => sp.GetRequiredService<ProtectionPolicyStore>());
+        collection.AddSingleton<IProtectionTimingStore>(sp => sp.GetRequiredService<ProtectionPolicyStore>());
         collection.AddSingleton<ILibraryQuery, SqliteLibraryQuery>();
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();

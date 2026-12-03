@@ -27,7 +27,7 @@
                 <Button Style="{StaticResource Button.Ghost}" Content="刷新记录" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
             </StackPanel>
             <CheckBox HorizontalAlignment="Right" VerticalAlignment="Center"
-                      Content="扫描时自动建立硬链接保护（本次最多 20 个）"
+                      Content="扫描时自动建立硬链接保护（可在游戏/模组里单独关掉）"
                       IsChecked="{Binding AutoProtect, Mode=TwoWay}" />
         </Grid>
 

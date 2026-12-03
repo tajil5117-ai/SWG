@@ -16,7 +16,8 @@ public sealed record LibraryScanSummary(
     TimeSpan Duration,
     int Protected = 0,
     int ProtectFailed = 0,
-    int ProtectLimit = 0);
+    int ProtectSkippedByPolicy = 0,
+    double? SecondsPerMod = null);
 
 /// <summary>
 /// 资料库扫描（P4）：把 Steam 里的工坊物品写进档案库，并落地六维状态里"本阶段能确定"的三维。
@@ -38,6 +39,8 @@ public sealed class LibraryScanService
     private readonly IClock _clock;
     private readonly IAppLogger _logger;
     private readonly Protection.ProtectionService? _protection;
+    private readonly IProtectionPolicy? _policy;
+    private readonly IProtectionTimingStore? _timing;
 
     public LibraryScanService(
         IWorkshopSource source,
@@ -48,7 +51,9 @@ public sealed class LibraryScanService
         IModMetadataReader metadata,
         IClock clock,
         IAppLogger logger,
-        Protection.ProtectionService? protection = null)
+        Protection.ProtectionService? protection = null,
+        IProtectionPolicy? policy = null,
+        IProtectionTimingStore? timing = null)
     {
         _source = source;
         _mods = mods;
@@ -59,13 +64,15 @@ public sealed class LibraryScanService
         _clock = clock;
         _logger = logger;
         _protection = protection;
+        _policy = policy;
+        _timing = timing;
     }
 
     /// <param name="autoProtectLimit">
     /// 本次扫描最多自动保护几个模组。0 = 不自动建链（只记状态，等用户去保护中心点）。
     /// 预授权动作（L1）：只在"订阅可靠确认 + 文件存在 + 当前没有有效保护"三条同时成立时才动手。
     /// </param>
-    public async Task<LibraryScanSummary> ScanAsync(int autoProtectLimit = 0, CancellationToken cancellationToken = default)
+    public async Task<LibraryScanSummary> ScanAsync(bool autoProtect = false, CancellationToken cancellationToken = default)
     {
         var startedAt = _clock.UtcNow;
         var issues = new List<string>();
@@ -103,6 +110,8 @@ public sealed class LibraryScanService
         var itemCount = 0;
         var protectedCount = 0;
         var protectFailed = 0;
+        var skippedByPolicy = 0;
+        var protectStartedAt = _clock.UtcNow;
 
         foreach (var appId in appIds)
         {
@@ -174,13 +183,20 @@ public sealed class LibraryScanService
 
                 // L1 预授权：订阅可靠 + 文件在 + 当前没有有效保护 → 建硬链接。限额是防止一次扫描把整块盘写爆。
                 if (_protection is not null
-                    && autoProtectLimit > 0
-                    && protectedCount < autoProtectLimit
+                    && autoProtect
                     && contentDirectory is not null
                     && item.Subscription.State == EvidenceState.Positive
                     && item.Install.State == EvidenceState.Positive
                     && previous?.Protection is not ProtectionState.ProtectedLink)
                 {
+                    var allowed = _policy is null
+                        || await _policy.IsAutoProtectAllowedAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
+                    if (!allowed)
+                    {
+                        skippedByPolicy++;
+                        continue;
+                    }
+
                     var outcome = _protection.Protect(modId, appId, item.WorkshopId, contentDirectory);
                     if (outcome.Failed > 0 || (outcome.Linked == 0 && outcome.Total == 0))
                     {
@@ -210,7 +226,13 @@ public sealed class LibraryScanService
             _clock.UtcNow - startedAt,
             protectedCount,
             protectFailed,
-            autoProtectLimit);
+            skippedByPolicy,
+            _timing is null || !autoProtect ? null : null);
+
+        if (autoProtect && _timing is not null && protectedCount > 0)
+        {
+            await _timing.SaveAsync(protectedCount, _clock.UtcNow - protectStartedAt, cancellationToken).ConfigureAwait(false);
+        }
 
         _logger.Info("library.scan", "资料库扫描完成", new Dictionary<string, object?>
         {

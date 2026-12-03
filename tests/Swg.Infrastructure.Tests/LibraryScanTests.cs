@@ -81,7 +81,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
                 @"steamapps\workshop\content\1623730\3000001"),
         ]));
 
-        var summary = await NewService(source).ScanAsync(0, TestContext.Current.CancellationToken);
+        var summary = await NewService(source).ScanAsync(false, TestContext.Current.CancellationToken);
 
         Assert.True(summary.SteamLocated);
         Assert.Equal(1, summary.ItemCount);
@@ -109,8 +109,8 @@ public sealed class LibraryScanTests : IAsyncLifetime
         ]));
 
         var token = TestContext.Current.CancellationToken;
-        var first = await NewService(source).ScanAsync(0, token);
-        var second = await NewService(source).ScanAsync(0, token);
+        var first = await NewService(source).ScanAsync(false, token);
+        var second = await NewService(source).ScanAsync(false, token);
 
         Assert.Equal(2, first.Created);
         Assert.Equal(0, second.Created);
@@ -127,7 +127,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
         var source = Source((646570, [Item(646570, 2211001, EvidenceState.Positive, EvidenceState.Positive)]));
 
         var token = TestContext.Current.CancellationToken;
-        await NewService(source).ScanAsync(0, token);
+        await NewService(source).ScanAsync(false, token);
 
         var mod = await _mods.FindByWorkshopIdAsync(646570, "2211001", token);
         Assert.NotNull(mod);
@@ -143,7 +143,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
                 new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero)),
             token);
 
-        await NewService(source).ScanAsync(0, token);
+        await NewService(source).ScanAsync(false, token);
 
         var after = await _mods.GetStateAsync(mod.Id, token);
         Assert.Equal(UserManageState.Ignored, after!.UserManage);
@@ -158,7 +158,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
         var source = Source((730, [Item(730, 999001, EvidenceState.Unknown, EvidenceState.Positive)]));
 
         var token = TestContext.Current.CancellationToken;
-        await NewService(source).ScanAsync(0, token);
+        await NewService(source).ScanAsync(false, token);
 
         var mod = await _mods.FindByWorkshopIdAsync(730, "999001", token);
         Assert.NotNull(mod);
@@ -175,7 +175,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
         source.Libraries.Add(new WorkshopLibrary(@"F:\SteamLibrary", 0));
         source.Offline.Add(@"F:\SteamLibrary");
 
-        var summary = await NewService(source).ScanAsync(0, TestContext.Current.CancellationToken);
+        var summary = await NewService(source).ScanAsync(false, TestContext.Current.CancellationToken);
 
         Assert.Contains(summary.Issues, issue => issue.Contains(@"F:\SteamLibrary", StringComparison.Ordinal));
         var roots = await _roots.ListAsync(TestContext.Current.CancellationToken);
@@ -189,7 +189,7 @@ public sealed class LibraryScanTests : IAsyncLifetime
     {
         var source = new FakeWorkshopSource { Location = null };
 
-        var summary = await NewService(source).ScanAsync(0, TestContext.Current.CancellationToken);
+        var summary = await NewService(source).ScanAsync(false, TestContext.Current.CancellationToken);
 
         Assert.False(summary.SteamLocated);
         Assert.Single(summary.Issues);
