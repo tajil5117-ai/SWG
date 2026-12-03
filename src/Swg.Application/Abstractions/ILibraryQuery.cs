@@ -133,6 +133,8 @@ public sealed record ModDetail(
     IReadOnlyList<ModProtectionRow> Protections,
     IReadOnlyList<RecentOperation> Operations);
 
+public sealed record RestoreItemRow(long Id, long PlanId, long ModId, string SourceKind, string SourcePath, string TargetPath, int Priority, string Status, string? Error);
+
 public interface ILibraryQuery
 {
     Task<LibraryStats> GetStatsAsync(CancellationToken cancellationToken = default);
@@ -160,4 +162,13 @@ public interface ILibraryQuery
     Task<IReadOnlyList<ScanIssueRow>> ListScanIssuesAsync(long sessionId, int limit, CancellationToken cancellationToken = default);
 
     Task<ModDetail> GetModDetailAsync(long modId, string? workshopId, CancellationToken cancellationToken = default);
+
+    /// <summary>某个模组自己的备份（含未通过校验的），恢复向导用来列“可选来源”。</summary>
+    Task<IReadOnlyList<BackupRow>> ListBackupSourcesAsync(long modId, CancellationToken cancellationToken = default);
+
+    /// <summary>某个恢复计划的逐文件明细（相对路径、目标路径、状态）。</summary>
+    Task<IReadOnlyList<RestoreItemRow>> ListRestoreItemsAsync(long planId, CancellationToken cancellationToken = default);
+
+    /// <summary>某个模组当前的六维状态，恢复结果页用来把“恢复成功”和“保护状态”分开显示。</summary>
+    Task<ModRow?> FindModAsync(long modId, CancellationToken cancellationToken = default);
 }

@@ -16,7 +16,7 @@ publish/
 *.db
 *.db-wal
 *.db-shm
-data/
+/data/
 logs/
 
 # ── 测试数据（根目录固定在 E:\SWG-TestData\，此处仅防误放）──────
