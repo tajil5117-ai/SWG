@@ -1,13 +1,18 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Workshop;
 using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
 
-public sealed class ModsViewModel(ILibraryQuery query) : ObservableObject
+public sealed class ModsViewModel : ObservableObject
 {
     private const int PageSize = 5000;
+
+    private readonly ILibraryQuery _query;
+    private readonly WorkshopCatalogSync? _catalog;
+    private readonly IAppLogger? _logger;
 
     private long? _appFilter;
     private string? _gameName;
@@ -19,7 +24,62 @@ public sealed class ModsViewModel(ILibraryQuery query) : ObservableObject
     private string _search = string.Empty;
     private string _countText = "尚未加载";
 
+    public ModsViewModel(ILibraryQuery query, WorkshopCatalogSync? catalog = null, IAppLogger? logger = null)
+    {
+        _query = query;
+        _catalog = catalog;
+        _logger = logger;
+        SyncWorkshopCommand = new RelayCommand(() => _ = SyncWorkshopAsync(), () => !_syncing);
+    }
+
     public ObservableCollection<ModRowViewModel> Rows { get; } = [];
+
+    public RelayCommand SyncWorkshopCommand { get; }
+
+    private bool _syncing;
+    private string _syncText = "工坊信息：未同步";
+
+    public string SyncText
+    {
+        get => _syncText;
+        private set => SetProperty(ref _syncText, value);
+    }
+
+    /// <summary>
+    /// 只读：向 Steam 公开接口问名字/封面/可见性，写进本地缓存供展示。
+    /// 拿不到就是拿不到，不写六维状态、不当作下架。
+    /// </summary>
+    public async Task SyncWorkshopAsync()
+    {
+        if (_catalog is null || _syncing)
+        {
+            return;
+        }
+
+        _syncing = true;
+        SyncWorkshopCommand.RaiseCanExecuteChanged();
+        SyncText = "工坊信息：同步中…";
+        try
+        {
+            var summary = await _catalog.SyncAsync(appId: 0, limit: 200).ConfigureAwait(true);
+            SyncText = summary.Requested == 0
+                ? "工坊信息：都是新的，没有要同步的"
+                : $"工坊信息：查了 {summary.Requested} 条，拿到 {summary.Found}，查不到 {summary.NotFound}，失败 {summary.Failed}";
+            _logger?.Info("ui.workshop.sync", SyncText);
+            _loaded = false;
+            await EnsureLoadedAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            SyncText = "工坊信息：同步失败，原因见日志";
+            _logger?.Error("ui.workshop.sync", "工坊信息同步失败", ex);
+        }
+        finally
+        {
+            _syncing = false;
+            SyncWorkshopCommand.RaiseCanExecuteChanged();
+        }
+    }
 
     public string Search
     {
@@ -87,7 +147,7 @@ public sealed class ModsViewModel(ILibraryQuery query) : ObservableObject
         try
         {
             _all.Clear();
-            foreach (var row in await query.ListModsAsync(PageSize, 0, cancellationToken).ConfigureAwait(true))
+            foreach (var row in await _query.ListModsAsync(PageSize, 0, cancellationToken).ConfigureAwait(true))
             {
                 _all.Add(new ModRowViewModel(row));
             }

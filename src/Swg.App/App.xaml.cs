@@ -12,6 +12,7 @@ using Swg.Application.Backup;
 using Swg.Application.Library;
 using Swg.Application.Probe;
 using Swg.Application.Restore;
+using Swg.Application.Workshop;
 using Swg.Application.Protection;
 using Swg.Infrastructure.Data;
 using Swg.Infrastructure.Data.Migrations;
@@ -100,7 +101,16 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
         collection.AddSingleton<IGameRepository, GameRepository>();
         collection.AddSingleton<IModMetadataReader, WorkshopMetadataReader>();
+        collection.AddSingleton<IWorkshopCatalogGateway>(new SteamWorkshopCatalogGateway());
+        collection.AddSingleton<CatalogRunner>();
         collection.AddSingleton<IModCopyRepository, ModCopyRepository>();
+        collection.AddSingleton<IWorkshopCatalogRepository, WorkshopCatalogRepository>();
+        collection.AddSingleton(provider => new WorkshopCatalogSync(
+            provider.GetRequiredService<IWorkshopCatalogGateway>(),
+            provider.GetRequiredService<IWorkshopCatalogRepository>(),
+            provider.GetRequiredService<IClock>(),
+            provider.GetRequiredService<IAppLogger>(),
+            TimeSpan.FromDays(7)));
         collection.AddSingleton<LibraryScanService>();
         collection.AddSingleton<ThemeService>();
         collection.AddSingleton<ShellViewModel>();
@@ -266,6 +276,15 @@ public partial class App : global::System.Windows.Application
                 planId,
                 _services.GetRequiredService<RestoreService>(),
                 settings.DataRoot));
+            return;
+        }
+
+        if (options.CatalogSyncCount > 0)
+        {
+            var catalogCode = _services.GetRequiredService<CatalogRunner>()
+                .Run(0, options.CatalogSyncCount, settings.DataRoot);
+            AppendOperation("probe", "工坊信息同步", null, catalogCode);
+            Shutdown(catalogCode);
             return;
         }
 

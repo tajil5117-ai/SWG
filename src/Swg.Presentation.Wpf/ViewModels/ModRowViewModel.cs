@@ -13,7 +13,14 @@ public sealed class ModRowViewModel(ModRow row)
     public long? AppId => Row.AppId;
 
     /// <summary>有作者给的名字就显示它，否则退回“工坊物品 id”——不编、不翻译。</summary>
-    public string Name => string.IsNullOrWhiteSpace(Row.DisplayName) ? Row.Name : Row.DisplayName!;
+    public string Name { get; } = string.IsNullOrWhiteSpace(row.DisplayName)
+        ? (string.IsNullOrWhiteSpace(row.CatalogTitle) ? row.Name : row.CatalogTitle!)
+        : row.DisplayName!;
+
+    /// <summary>工坊侧只读信息：能否看到、是否封禁、能否找到。查不到就明说，不当作“已下架”。</summary>
+    public string WorkshopStateText { get; } = DescribeCatalog(row);
+
+    public bool HasWorkshopState { get; } = DescribeCatalog(row).Length > 0;
 
     /// <summary>作者给的名字与本名不同时，把原始名放在副信息里，方便对账。</summary>
     public string OriginalName { get; } = string.IsNullOrWhiteSpace(row.DisplayName) || row.DisplayName == row.Name
@@ -87,6 +94,26 @@ public sealed class ModRowViewModel(ModRow row)
         return Row.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
             || (Row.WorkshopId?.Contains(search, StringComparison.Ordinal) ?? false);
     }
+
+    private static string DescribeCatalog(ModRow row) => row.CatalogOutcome switch
+    {
+        null => "工坊信息未取",
+        "found" when row.CatalogBanned == true => "工坊：已封禁",
+        "found" => row.CatalogVisibility switch
+        {
+            0 => "工坊：公开",
+            1 => "工坊：仅好友",
+            2 => "工坊：私密",
+            3 => "工坊：未列出",
+            null => "工坊：可见性未知",
+            _ => "工坊：可见性未知",
+        },
+        "not_found" => "工坊：查不到条目",
+        "rate_limited" => "工坊：查询被限流",
+        "network_error" => "工坊：网络不可达",
+        "parse_error" => "工坊：响应无法解析",
+        _ => "工坊信息未取",
+    };
 
     private static ImageSource? LoadIcon(string? path)
     {

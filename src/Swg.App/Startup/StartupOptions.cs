@@ -20,7 +20,8 @@ public sealed record StartupOptions(
     bool DbCheck = false,
     int PlatformCheckCount = 0,
     long? RestorePlanModId = null,
-    long? RestorePlanId = null)
+    long? RestorePlanId = null,
+    int CatalogSyncCount = 0)
 {
     public static StartupOptions Parse(IReadOnlyList<string> args)
     {
@@ -36,6 +37,7 @@ public sealed record StartupOptions(
         var platformCheck = 0;
         long? restorePlan = null;
         long? restoreRun = null;
+        var catalogSync = 0;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -73,6 +75,10 @@ public sealed record StartupOptions(
                     platformCheck = platformCount;
                     i++;
                     break;
+                case "--catalog-sync" when i + 1 < args.Count && int.TryParse(args[i + 1], out var catalogCount):
+                    catalogSync = catalogCount;
+                    i++;
+                    break;
                 case "--backup" when i + 1 < args.Count && long.TryParse(args[i + 1], out var backupMod):
                     backupModId = backupMod;
                     i++;
@@ -89,6 +95,6 @@ public sealed record StartupOptions(
             }
         }
 
-        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, platformCheck, restorePlan, restoreRun);
+        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, platformCheck, restorePlan, restoreRun, catalogSync);
     }
 }
