@@ -104,7 +104,8 @@ public sealed class HardLinkProtectionTests
         Assert.Equal(0, second.Linked);
         Assert.Equal(2, second.Skipped);
         Assert.True(File.Exists(Path.Combine(source, "one.txt")));
-        Assert.Equal(2, repository.Added.Count);
+        // 重复运行不制造第二条记录（同一模组同一位置只保留一条），但文件级结果仍然是"两个都跳过"。
+        Assert.Single(repository.Added);
         Assert.Equal("hard_link", repository.Added[0].Kind);
         Assert.Equal(2, repository.Added[0].FileCount);
     }
@@ -174,6 +175,14 @@ public sealed class HardLinkProtectionTests
 
         public Task<bool> ExistsAsync(long modId, string kind, string relativePath, CancellationToken cancellationToken)
             => Task.FromResult(Added.Any(r => r.ModId == modId && r.Kind == kind && r.RelativePath == relativePath));
+
+        public List<(long Id, string State, string? Reason)> Verifications { get; } = [];
+
+        public Task UpdateVerifyAsync(long id, string verifyState, DateTimeOffset? failedAt, string? reason, CancellationToken cancellationToken)
+        {
+            Verifications.Add((id, verifyState, reason));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FixedClock : IClock

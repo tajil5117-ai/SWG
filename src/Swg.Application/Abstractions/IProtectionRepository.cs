@@ -22,4 +22,7 @@ public interface IProtectionRepository
     Task<IReadOnlyList<ProtectionRecord>> ListByModAsync(long modId, CancellationToken cancellationToken);
 
     Task<bool> ExistsAsync(long modId, string kind, string relativePath, CancellationToken cancellationToken);
+
+    /// <summary>更新校验结论。只改 verify_* 三列，不动 root/rel_path/created_at。</summary>
+    Task UpdateVerifyAsync(long id, string verifyState, DateTimeOffset? failedAt, string? reason, CancellationToken cancellationToken);
 }

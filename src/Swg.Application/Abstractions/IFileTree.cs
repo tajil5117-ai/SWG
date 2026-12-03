@@ -10,6 +10,6 @@ public interface IFileTree
     /// <summary>建目录（幂等）。只建目录，不删除、不覆盖任何文件。</summary>
     void EnsureDirectory(string fullPath);
 
-    /// <summary>按顺序尝试建目录，返回第一个真的建成的路径；全部不可写返回 null。</summary>
-    string? EnsureFirstWritable(IReadOnlyList<string> candidates);
+    /// <summary>按顺序尝试建目录，返回第一个真的建成的路径；全部不可写返回 null，并给出最后一次失败原因。</summary>
+    string? EnsureFirstWritable(IReadOnlyList<string> candidates, out string? lastError);
 }

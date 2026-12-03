@@ -44,8 +44,9 @@ public sealed class FileTree : IFileTree
 
     public void EnsureDirectory(string fullPath) => Directory.CreateDirectory(fullPath);
 
-    public string? EnsureFirstWritable(IReadOnlyList<string> candidates)
+    public string? EnsureFirstWritable(IReadOnlyList<string> candidates, out string? lastError)
     {
+        lastError = null;
         foreach (var candidate in candidates)
         {
             try
@@ -53,9 +54,10 @@ public sealed class FileTree : IFileTree
                 Directory.CreateDirectory(candidate);
                 return candidate;
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or NotSupportedException)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or NotSupportedException or ArgumentException)
             {
                 // 换下一个候选；全部失败时由调用方如实记录，不假装成功。
+                lastError = $"{candidate} → {ex.GetType().Name}: {ex.Message}";
             }
         }
 

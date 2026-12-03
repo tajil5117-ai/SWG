@@ -7,6 +7,7 @@ using Swg.App.Diagnostics;
 using Swg.App.Startup;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
+using Swg.Application.Backup;
 using Swg.Application.Protection;
 using Swg.Infrastructure.Data;
 using Swg.Infrastructure.Data.Migrations;
@@ -66,6 +67,10 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IFileTree, FileTree>();
         collection.AddSingleton<IProtectionRepository, ProtectionRepository>();
         collection.AddSingleton<ProtectionService>();
+        collection.AddSingleton<IFileHasher, FileHasher>();
+        collection.AddSingleton<IFileCopyGateway, FileCopier>();
+        collection.AddSingleton<IBaselineRepository, BaselineRepository>();
+        collection.AddSingleton<IndependentBackupService>();
         collection.AddSingleton<SteamWorkshopReader>();
         collection.AddSingleton<IWorkshopSource, SteamWorkshopSource>();
         collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
@@ -90,6 +95,26 @@ public partial class App : global::System.Windows.Application
         {
             var code = _services.GetRequiredService<SteamProbeRunner>().Run(probeAppId, System.IO.Path.Combine(settings.DataRoot, "probe"));
             Shutdown(code);
+            return;
+        }
+
+        if (options.DbCheck)
+        {
+            try
+            {
+                var probe = _services.GetRequiredService<SwgDatabase>();
+                var outcome = probe.InitializeAsync(warn: message => Console.WriteLine("warn: " + message))
+                    .GetAwaiter()
+                    .GetResult();
+                Console.WriteLine($"db ok schema={probe.SchemaVersion} from={outcome.FromVersion} to={outcome.ToVersion}");
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("db failed: " + ex);
+                Shutdown(9);
+            }
+
             return;
         }
 
@@ -135,6 +160,62 @@ public partial class App : global::System.Windows.Application
             {
                 _logger.Error("library.scan", "资料库扫描失败", ex);
                 Shutdown(5);
+            }
+
+            return;
+        }
+
+        if (options.ProtectCount > 0)
+        {
+            try
+            {
+                var protectCode = ProtectionRunner
+                    .RunAsync(
+                        _services.GetRequiredService<IModRepository>(),
+                        _services.GetRequiredService<IModCopyRepository>(),
+                        _services.GetRequiredService<ILibraryRootRepository>(),
+                        _services.GetRequiredService<ProtectionService>(),
+                        settings.DataRoot,
+                        options.ProtectCount,
+                        options.ProtectModId)
+                    .GetAwaiter()
+                    .GetResult();
+                Shutdown(protectCode);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("protection.run", "建立硬链接保护失败", ex);
+                Shutdown(6);
+            }
+
+            return;
+        }
+
+        if (options.BackupModId is { } backupMod)
+        {
+            try
+            {
+                var backupCode = BackupRunner
+                    .RunAsync(
+                        _services.GetRequiredService<IModRepository>(),
+                        _services.GetRequiredService<IModCopyRepository>(),
+                        _services.GetRequiredService<ILibraryRootRepository>(),
+                        _services.GetRequiredService<IFileTree>(),
+                        _services.GetRequiredService<IFileHasher>(),
+                        _services.GetRequiredService<IBaselineRepository>(),
+                        _services.GetRequiredService<IProtectionRepository>(),
+                        _services.GetRequiredService<IndependentBackupService>(),
+                        settings.DataRoot,
+                        backupMod,
+                        options.BackupVerify)
+                    .GetAwaiter()
+                    .GetResult();
+                Shutdown(backupCode);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("backup.run", "独立备份失败", ex);
+                Shutdown(7);
             }
 
             return;

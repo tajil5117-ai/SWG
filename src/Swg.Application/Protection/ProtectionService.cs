@@ -1,5 +1,7 @@
 using System.IO;
+using System.Globalization;
 using Swg.Application.Abstractions;
+using Swg.Domain.Model;
 
 namespace Swg.Application.Protection;
 
@@ -22,7 +24,29 @@ public sealed class ProtectionService
     private readonly IHardLinkGateway _links;
     private readonly IFileTree _tree;
     private readonly IProtectionRepository _repository;
+    private readonly IModRepository? _mods;
     private readonly IClock _clock;
+    /// <summary>只回写保护这一维；订阅/文件/完整性/平台/用户管理保持原值。</summary>
+    private void WriteProtectionState(long modId, ProtectionState state)
+    {
+        if (_mods is null)
+        {
+            return;
+        }
+
+        var current = _mods.GetStateAsync(modId, CancellationToken.None).GetAwaiter().GetResult();
+        var next = new ModStateSnapshot(
+            modId,
+            current?.Subscription ?? SubscriptionState.Unknown,
+            current?.Platform ?? PlatformState.Unknown,
+            current?.File ?? FileState.Unknown,
+            current?.Integrity ?? IntegrityState.Unknown,
+            state,
+            current?.UserManage ?? UserManageState.Tracked,
+            _clock.UtcNow);
+        _mods.SaveStateAsync(next, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
     private readonly IAppLogger _logger;
 
     public ProtectionService(
@@ -31,12 +55,14 @@ public sealed class ProtectionService
         IFileTree tree,
         IProtectionRepository repository,
         IClock clock,
-        IAppLogger logger)
+        IAppLogger logger,
+        IModRepository? mods = null)
     {
         _identity = identity;
         _links = links;
         _tree = tree;
         _repository = repository;
+        _mods = mods;
         _clock = clock;
         _logger = logger;
     }
@@ -62,14 +88,17 @@ public sealed class ProtectionService
         }
 
         var volumeRoot = _identity.GetVolumeRoot(sourceDirectory);
-        var root = _tree.EnsureFirstWritable(ProtectionRootResolver.ResolveCandidates(volumeRoot, dataRoot, appId, workshopId));
+        var candidates = ProtectionRootResolver.ResolveCandidates(volumeRoot, dataRoot, appId, workshopId);
+        var root = _tree.EnsureFirstWritable(candidates, out var writeError);
         if (root is null)
         {
-            issues.Add("无法确定可写的保护目录（卷不可识别、位于 steamapps 内，或卷根与数据目录都不可写），未建立保护");
+            issues.Add($"无法确定可写的保护目录，未建立保护：{writeError ?? "无候选目录"}");
             _logger.Warn("protection.skipped", "无法确定保护目录", new Dictionary<string, object?>
             {
                 ["modId"] = modId,
                 ["volumeRoot"] = volumeRoot,
+                ["candidates"] = string.Join(" | ", candidates),
+                ["error"] = writeError,
             });
             return new ProtectionSummary(modId, 0, 0, 0, 0, null, issues);
         }
@@ -138,7 +167,7 @@ public sealed class ProtectionService
             modId,
             "hard_link",
             root,
-            Path.GetFileName(root),
+            $"{appId.ToString(CultureInfo.InvariantCulture)}/{workshopId.ToString(CultureInfo.InvariantCulture)}",
             totalBytes,
             linked + skipped,
             null,
@@ -148,7 +177,21 @@ public sealed class ProtectionService
             null,
             now);
 
-        _repository.AddAsync(record, CancellationToken.None).GetAwaiter().GetResult();
+        // 同一模组同一保护位置只保留一条硬链接记录；重复运行不制造历史噪音（历史版本只用于独立备份）。
+        var exists = _repository
+            .ExistsAsync(modId, "hard_link", record.RelativePath, CancellationToken.None)
+            .GetAwaiter()
+            .GetResult();
+        if (!exists)
+        {
+            _repository.AddAsync(record, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        // 已建的部分（linked）加上"原本就已建好的"（skipped）都算受保护；一个都没成才是失败。
+        if (linked + skipped + failed > 0)
+        {
+            var protectedNow = linked > 0 || (skipped > 0 && failed == 0);
+            WriteProtectionState(modId, protectedNow ? ProtectionState.ProtectedLink : ProtectionState.Failed);
+        }
 
         _logger.Info("protection.linked", "硬链接保护完成", new Dictionary<string, object?>
         {
