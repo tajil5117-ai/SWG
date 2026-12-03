@@ -25,6 +25,8 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IRuntimeInfoProvider _runtime;
     private readonly WorkshopCatalogSync _catalog;
     private readonly IndependentBackupService _backup;
+    private readonly IDatabaseBackupService _dbBackup;
+    private readonly IShellLauncher _shell;
     private readonly IAppLogger _logger;
 
     private NavItemViewModel _selectedItem;
@@ -41,7 +43,9 @@ public sealed class ShellViewModel : ObservableObject
         IRuntimeInfoProvider runtime,
         WorkshopCatalogSync catalog,
         IAppLogger logger,
-        IndependentBackupService backup)
+        IndependentBackupService backup,
+        IDatabaseBackupService dbBackup,
+        IShellLauncher shell)
     {
         Theme = theme;
         _query = query;
@@ -53,6 +57,8 @@ public sealed class ShellViewModel : ObservableObject
         _catalog = catalog;
         _logger = logger;
         _backup = backup;
+        _dbBackup = dbBackup;
+        _shell = shell;
 
         NavItems = new ObservableCollection<NavItemViewModel>
         {
@@ -181,7 +187,7 @@ public sealed class ShellViewModel : ObservableObject
         "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),
         "stats" => new StatsViewModel(_query),
-        "settings" => new SettingsViewModel(_runtime, Theme),
+        "settings" => new SettingsViewModel(_runtime, Theme, _dbBackup, _shell),
         "logs" => new LogsViewModel(_query),
         _ => new PagePlaceholderViewModel(item.Title, "未定义页面。", "—"),
     };

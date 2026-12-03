@@ -17,7 +17,7 @@ public sealed record StartupOptions(
     long? ProtectModId = null,
     long? BackupModId = null,
     bool BackupVerify = false,
-    bool DbCheck = false,
+    bool DbCheck = false, bool DbBackup = false,
     int PlatformCheckCount = 0,
     long? RestorePlanModId = null,
     long? RestorePlanId = null,
@@ -34,6 +34,7 @@ public sealed record StartupOptions(
         long? backupModId = null;
         var backupVerify = false;
         var dbCheck = false;
+        var dbBackup = false;
         var platformCheck = 0;
         long? restorePlan = null;
         long? restoreRun = null;
@@ -45,6 +46,9 @@ public sealed record StartupOptions(
             {
                 case "--db-check":
                     dbCheck = true;
+                    break;
+                case "--db-backup":
+                    dbBackup = true;
                     break;
                 case "--safe-mode":
                     safeMode = true;
@@ -95,6 +99,6 @@ public sealed record StartupOptions(
             }
         }
 
-        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, platformCheck, restorePlan, restoreRun, catalogSync);
+        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync);
     }
 }

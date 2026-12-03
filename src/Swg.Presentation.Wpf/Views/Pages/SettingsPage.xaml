@@ -32,6 +32,13 @@
                     <TextBlock Grid.Column="0" Style="{StaticResource Text.Caption}" Text="日志" Margin="0,78,0,0" />
                     <TextBlock Grid.Column="1" Margin="0,78,0,0" Text="{Binding LogDirectory}" TextTrimming="CharacterEllipsis" />
                 </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button Style="{StaticResource Button.Secondary}" Height="30" Content="打开数据目录" Command="{Binding OpenDataCommand}" />
+                    <Button Style="{StaticResource Button.Secondary}" Height="30" Margin="8,0,0,0" Content="打开日志目录" Command="{Binding OpenLogsCommand}" />
+                    <Button Style="{StaticResource Button.Primary}" Height="30" Margin="8,0,0,0" Content="备份数据库"
+                            Command="{Binding BackupDatabaseCommand}"
+                            ToolTip="用 VACUUM INTO 做一次一致性快照，落在数据目录的 backups\db 下" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -45,6 +52,18 @@
                     <TextBlock VerticalAlignment="Center" Margin="6,0,12,0" Text="{Binding Theme}" />
                     <Button Style="{StaticResource Button.Ghost}" Content="切换主题" Command="{Binding ToggleThemeCommand}" />
                 </StackPanel>
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16" VerticalAlignment="Top">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Text.SectionTitle}" Text="这里的按钮会做什么" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Text="打开数据目录 / 日志目录：只调用资源管理器，不读不改任何东西。" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="备份数据库：SQLite 的 VACUUM INTO，得到单个一致快照文件，不复制 -wal/-shm，不停库；失败会写明原因，不会留下半截文件冒充成功。" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="切换主题：只换资源字典，不写配置——下次启动仍按 appsettings.json 里的 theme。" />
+                <TextBlock Margin="0,12,0,0" Text="{Binding Status}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
     </Grid>

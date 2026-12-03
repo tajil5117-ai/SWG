@@ -14,7 +14,16 @@ public sealed class StatsViewModel : ObservableObject, IPageLoadable
         Subscription = new ObservableCollection<DistributionRow>();
         Files = new ObservableCollection<DistributionRow>();
         Protection = new ObservableCollection<DistributionRow>();
+        Integrity = new ObservableCollection<DistributionRow>();
+        Games = new ObservableCollection<DistributionRow>();
+        Issues = new ObservableCollection<DistributionRow>();
     }
+
+    public ObservableCollection<DistributionRow> Integrity { get; }
+
+    public ObservableCollection<DistributionRow> Games { get; }
+
+    public ObservableCollection<DistributionRow> Issues { get; }
 
     public ObservableCollection<DistributionRow> Subscription { get; }
 
@@ -23,6 +32,18 @@ public sealed class StatsViewModel : ObservableObject, IPageLoadable
     public ObservableCollection<DistributionRow> Protection { get; }
 
     public string Summary { get; private set; } = "正在统计…";
+
+    public DimensionCard SubscriptionCard => new("订阅状态", Subscription);
+
+    public DimensionCard FileCard => new("文件状态", Files);
+
+    public DimensionCard IntegrityCard => new("完整性", Integrity);
+
+    public DimensionCard ProtectionCard => new("保护状态", Protection);
+
+    public DimensionCard IssueCard => new("需要处理的问题", Issues);
+
+    public DimensionCard GameCard => new("模组最多的游戏（前 8）", Games);
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -51,7 +72,36 @@ public sealed class StatsViewModel : ObservableObject, IPageLoadable
             _ => "未保护",
         }));
 
-        Summary = $"共 {rows.Count} 个模组。统计只做描述，不给总体健康分。";
+        Fill(Integrity, Group(rows, r => r.Integrity switch
+        {
+            Swg.Domain.Model.IntegrityState.Verified => "校验通过",
+            Swg.Domain.Model.IntegrityState.Modified => "内容已变",
+            Swg.Domain.Model.IntegrityState.Unverified => "未校验",
+            _ => "完整性未知",
+        }));
+
+        // 问题分布：四类会让用户“必须处理”的情况，分开数，不合并成一个健康分。
+        var issues = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["文件缺失"] = rows.Count(r => r.File == Swg.Domain.Model.FileState.Missing),
+            ["内容已变"] = rows.Count(r => r.Integrity == Swg.Domain.Model.IntegrityState.Modified),
+            ["平台下架/疑似"] = rows.Count(r => r.Platform is Swg.Domain.Model.PlatformState.Delisted or Swg.Domain.Model.PlatformState.DelistedSuspected),
+            ["保护失败"] = rows.Count(r => r.Protection == Swg.Domain.Model.ProtectionState.Failed),
+        };
+        Fill(Issues, issues);
+
+        var games = await _query.ListGamesAsync(cancellationToken).ConfigureAwait(true);
+        var top = games.Where(g => g.ModCount > 0)
+            .OrderByDescending(g => g.ModCount)
+            .Take(8)
+            .ToDictionary(
+                g => string.IsNullOrWhiteSpace(g.Name) ? $"App {g.AppId}" : g.Name,
+                g => (int)Math.Min(g.ModCount, int.MaxValue),
+                StringComparer.CurrentCulture);
+        Fill(Games, top);
+
+        var issueTotal = issues.Values.Sum();
+        Summary = $"共 {rows.Count} 个模组、{games.Count(g => g.ModCount > 0)} 个游戏带模组；需要处理的问题 {issueTotal} 条。统计只做描述，不给总体健康分。";
         OnPropertyChanged(nameof(Summary));
     }
 
@@ -87,4 +137,12 @@ public sealed class DistributionRow(string label, int count, double percent)
     public string Percent => $"{percent:0.0}%";
 
     public double BarWidth => Math.Max(2, percent * 4);
+}
+
+/// <summary>一张维度卡：标题 + 一组分布行。宽度固定，条长按百分比换算。</summary>
+public sealed class DimensionCard(string title, IReadOnlyCollection<DistributionRow> rows)
+{
+    public string Title { get; } = title;
+
+    public IReadOnlyCollection<DistributionRow> Rows { get; } = rows;
 }

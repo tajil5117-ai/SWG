@@ -68,6 +68,11 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IModRepository, ModRepository>();
         collection.AddSingleton<IScanSessionStore, ScanSessionStore>();
         collection.AddSingleton<IRuntimeInfoProvider, RuntimeInfoProvider>();
+        collection.AddSingleton<IDatabaseBackupService>(sp => new SqliteDatabaseBackupService(
+            sp.GetRequiredService<SwgDatabase>(),
+            sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<IAppLogger>()));
+        collection.AddSingleton<IShellLauncher, ShellLauncher>();
         collection.AddSingleton<ILibraryQuery, SqliteLibraryQuery>();
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();
@@ -129,6 +134,17 @@ public partial class App : global::System.Windows.Application
         {
             var code = _services.GetRequiredService<SteamProbeRunner>().Run(probeAppId, System.IO.Path.Combine(settings.DataRoot, "probe"));
             Shutdown(code);
+            return;
+        }
+
+        if (options.DbBackup)
+        {
+            var backupService = _services.GetRequiredService<IDatabaseBackupService>();
+            var backupResult = backupService.Backup("cli");
+            Console.WriteLine(backupResult.Success
+                ? $"db backup ok {backupResult.Path} {backupResult.SizeBytes}"
+                : $"db backup failed {backupResult.Error}");
+            Shutdown(backupResult.Success ? 0 : 9);
             return;
         }
 
