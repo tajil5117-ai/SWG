@@ -12,7 +12,7 @@ public static class LibraryScanRunner
 {
     public static async Task<(int Code, LibraryScanSummary Summary)> RunAsync(LibraryScanService service, string dataRoot, CancellationToken cancellationToken = default)
     {
-        var summary = await service.ScanAsync(cancellationToken).ConfigureAwait(false);
+        var summary = await service.ScanAsync(0, cancellationToken).ConfigureAwait(false);
 
         var directory = Path.Combine(dataRoot, "probe");
         Directory.CreateDirectory(directory);

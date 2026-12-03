@@ -235,7 +235,7 @@ public sealed class TopGameRow(long appId, string name, long modCount, Action op
         try
         {
             sessionId = _sessions is null ? null : await _sessions.StartAsync("quick", startedAt).ConfigureAwait(true);
-            var summary = await _scan.ScanAsync().ConfigureAwait(true);
+            var summary = await _scan.ScanAsync(20).ConfigureAwait(true);
 
             if (sessionId is not null && _sessions is not null)
             {

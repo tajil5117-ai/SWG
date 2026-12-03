@@ -162,6 +162,7 @@ public static class SelfCheckRunner
             Pump();
             if (viewModel.CurrentPage is ScansViewModel scans)
             {
+                scans.AutoProtect = false; // 自检只读：不许在真 Steam 目录上建链
                 scans.StartQuickCommand.Execute(null);
                 var deadline = DateTime.UtcNow.AddSeconds(60);
                 while (scans.IsBusy && DateTime.UtcNow < deadline)
@@ -176,6 +177,12 @@ public static class SelfCheckRunner
                 {
                     failures.Add("扫描中心：点了快速扫描但没有生成扫描记录。");
                 }
+            }
+
+            if (viewModel.CurrentPage is ScansViewModel shotScans)
+            {
+                shotScans.AutoProtect = true; // 截图要显示真实的默认状态，而不是自检临时关掉的样子
+                Pump();
             }
 
             Capture(window, Path.Combine(outputDirectory, "page-scan.png"));

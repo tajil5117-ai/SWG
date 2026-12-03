@@ -45,6 +45,18 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
 
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
 
+    /// <summary>本次扫描最多自动保护几个模组（预授权 L1，限额防止一次扫描把整块盘写爆）。</summary>
+    public int AutoProtectLimit { get; set; } = 20;
+
+    /// <summary>扫描时是否自动建硬链接保护。默认开：这是设计里的预授权动作，但界面上必须让人能关。</summary>
+    public bool AutoProtect
+    {
+        get => _autoProtect;
+        set => SetProperty(ref _autoProtect, value);
+    }
+
+    private bool _autoProtect = true;
+
     public bool IsBusy { get => _busy; private set { if (SetProperty(ref _busy, value)) { CommandManager.InvalidateRequerySuggested(); } } }
 
     public string LastResult
@@ -92,7 +104,7 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
         try
         {
             sessionId = await _sessions.StartAsync("quick", startedAt).ConfigureAwait(true);
-            var summary = await Task.Run(() => _scan.ScanAsync(CancellationToken.None)).ConfigureAwait(true);
+            var summary = await Task.Run(() => _scan.ScanAsync(AutoProtect ? AutoProtectLimit : 0, CancellationToken.None)).ConfigureAwait(true);
             await _sessions.FinishAsync(sessionId.Value, _clock.UtcNow,
                 summary.SteamLocated ? "succeeded" : "failed",
                 summary.ItemCount, summary.Issues.Count,

@@ -13,7 +13,10 @@ public sealed record LibraryScanSummary(
     int Created,
     int Updated,
     IReadOnlyList<string> Issues,
-    TimeSpan Duration);
+    TimeSpan Duration,
+    int Protected = 0,
+    int ProtectFailed = 0,
+    int ProtectLimit = 0);
 
 /// <summary>
 /// 资料库扫描（P4）：把 Steam 里的工坊物品写进档案库，并落地六维状态里"本阶段能确定"的三维。
@@ -34,6 +37,7 @@ public sealed class LibraryScanService
     private readonly IModMetadataReader _metadata;
     private readonly IClock _clock;
     private readonly IAppLogger _logger;
+    private readonly Protection.ProtectionService? _protection;
 
     public LibraryScanService(
         IWorkshopSource source,
@@ -43,7 +47,8 @@ public sealed class LibraryScanService
         IGameRepository games,
         IModMetadataReader metadata,
         IClock clock,
-        IAppLogger logger)
+        IAppLogger logger,
+        Protection.ProtectionService? protection = null)
     {
         _source = source;
         _mods = mods;
@@ -53,9 +58,14 @@ public sealed class LibraryScanService
         _metadata = metadata;
         _clock = clock;
         _logger = logger;
+        _protection = protection;
     }
 
-    public async Task<LibraryScanSummary> ScanAsync(CancellationToken cancellationToken = default)
+    /// <param name="autoProtectLimit">
+    /// 本次扫描最多自动保护几个模组。0 = 不自动建链（只记状态，等用户去保护中心点）。
+    /// 预授权动作（L1）：只在"订阅可靠确认 + 文件存在 + 当前没有有效保护"三条同时成立时才动手。
+    /// </param>
+    public async Task<LibraryScanSummary> ScanAsync(int autoProtectLimit = 0, CancellationToken cancellationToken = default)
     {
         var startedAt = _clock.UtcNow;
         var issues = new List<string>();
@@ -91,6 +101,8 @@ public sealed class LibraryScanService
         var created = 0;
         var updated = 0;
         var itemCount = 0;
+        var protectedCount = 0;
+        var protectFailed = 0;
 
         foreach (var appId in appIds)
         {
@@ -159,6 +171,30 @@ public sealed class LibraryScanService
                 {
                     await UpsertCopyAsync(modId, item, startedAt, cancellationToken).ConfigureAwait(false);
                 }
+
+                // L1 预授权：订阅可靠 + 文件在 + 当前没有有效保护 → 建硬链接。限额是防止一次扫描把整块盘写爆。
+                if (_protection is not null
+                    && autoProtectLimit > 0
+                    && protectedCount < autoProtectLimit
+                    && contentDirectory is not null
+                    && item.Subscription.State == EvidenceState.Positive
+                    && item.Install.State == EvidenceState.Positive
+                    && previous?.Protection is not ProtectionState.ProtectedLink)
+                {
+                    var outcome = _protection.Protect(modId, appId, item.WorkshopId, contentDirectory);
+                    if (outcome.Failed > 0 || (outcome.Linked == 0 && outcome.Total == 0))
+                    {
+                        protectFailed++;
+                        if (outcome.Issues.Count > 0)
+                        {
+                            issues.Add($"模组 {workshopId} 未建立硬链接保护：{outcome.Issues[0]}");
+                        }
+                    }
+                    else
+                    {
+                        protectedCount++;
+                    }
+                }
             }
         }
 
@@ -171,7 +207,10 @@ public sealed class LibraryScanService
             created,
             updated,
             issues,
-            _clock.UtcNow - startedAt);
+            _clock.UtcNow - startedAt,
+            protectedCount,
+            protectFailed,
+            autoProtectLimit);
 
         _logger.Info("library.scan", "资料库扫描完成", new Dictionary<string, object?>
         {
