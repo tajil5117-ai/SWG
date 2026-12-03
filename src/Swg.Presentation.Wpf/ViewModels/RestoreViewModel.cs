@@ -332,14 +332,21 @@ public sealed class RestoreViewModel : ObservableObject, IPageLoadable
                          + $"成功 {restored} 个文件，失败 {failed} 个。"
                          + (outcome.Issues.Count == 0 ? string.Empty : $"{Environment.NewLine}问题：{string.Join("；", outcome.Issues)}");
 
-            // 保护状态单独取，不和“恢复成功”混在一起。
+            // 保护状态单独取，不和“恢复成功”混在一起；重建失败只影响这一行。
             var mod = await _query.FindModAsync(_selectedBackup?.ModId ?? 0L).ConfigureAwait(true);
-            ProtectText = mod is null
-                ? "保护状态：读不到档案，未重建保护。"
-                : $"保护状态：{StatusLabels.Protection(mod.Protection).Text}"
-                  + (mod.Protection == Swg.Domain.Model.ProtectionState.ProtectedLink
-                      ? "（硬链接仍指向原数据，是否需要重建由你决定）"
-                      : "（恢复不会自动重建保护，可在保护中心重新建立）");
+            var stateText = mod is null
+                ? "读不到档案"
+                : StatusLabels.Protection(mod.Protection).Text;
+            var rebuildText = outcome.Protection switch
+            {
+                null => "本次恢复未触发保护重建。",
+                { Rebuilt: true, Failed: > 0 } rebuilt =>
+                    $"硬链接重建部分失败：新增 {rebuilt.Linked} 个、失败 {rebuilt.Failed} 个，旧保护副本原样保留在 {rebuilt.RootPath}。",
+                { Rebuilt: true } rebuilt =>
+                    $"已重建硬链接：新增 {rebuilt.Linked} 个、原本有效 {rebuilt.Skipped} 个，新保护目录 {rebuilt.RootPath}，旧副本未动。",
+                { } skipped => $"未重建：{skipped.Reason}",
+            };
+            ProtectText = $"保护状态：{stateText}。{rebuildText}";
 
             Step = 6;
             Status = $"计划 #{planId} 已执行。";

@@ -52,6 +52,13 @@
                     <TextBlock VerticalAlignment="Center" Margin="6,0,12,0" Text="{Binding Theme}" />
                     <Button Style="{StaticResource Button.Ghost}" Content="切换主题" Command="{Binding ToggleThemeCommand}" />
                 </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <ToggleButton Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                  IsChecked="{Binding DownloadThumbnails, Mode=TwoWay}" />
+                    <TextBlock VerticalAlignment="Center" Margin="10,0,0,0" Text="从工坊补全模组缩略图" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="打开后，同步工坊信息或打开模组页时，会下载缺失的预览图（只读公开接口，缓存在数据目录的 icons 子目录）。关掉只停止下载，已经缓存的图片照旧显示。" />
             </StackPanel>
         </Border>
         <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16" VerticalAlignment="Top">
@@ -63,6 +70,8 @@
                            Text="备份数据库：SQLite 的 VACUUM INTO，得到单个一致快照文件，不复制 -wal/-shm，不停库；失败会写明原因，不会留下半截文件冒充成功。" />
                 <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" TextWrapping="Wrap"
                            Text="切换主题：只换资源字典，不写配置——下次启动仍按 appsettings.json 里的 theme。" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="缩略图开关：写进数据库的 setting 表，立即生效；没开时完全不联网。" />
                 <TextBlock Margin="0,12,0,0" Text="{Binding Status}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>

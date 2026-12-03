@@ -11,11 +11,24 @@ namespace Swg.Infrastructure.Steam;
 /// </summary>
 public sealed partial class WorkshopMetadataReader : IModMetadataReader
 {
+    /// <summary>
+    /// 各游戏作者自己写的名字文件，按可信度排序：Paradox 的 descriptor.mod、DD 的 project.xml、
+    /// Isaac 的 metadata.xml、7DTD 的 modinfo.xml、UE/Unity 的 Info.json / manifest.json。
+    /// 名字文件不一定在根目录（Palworld 放在子目录里），所以先浅层扫，再按目录深度和这里的顺序取。
+    /// </summary>
     private static readonly string[] NameFiles =
     [
-        "descriptor.mod", "project.xml", "Info.json", "info.json",
-        "mod.json", "manifest.json", "About/About.xml", "about/About.xml",
+        "descriptor.mod", "project.xml", "metadata.xml", "modinfo.xml",
+        "Info.json", "info.json", "mod.json", "manifest.json", "info.xml", "mod.desc",
     ];
+
+    private static readonly HashSet<string> NameFileSet = new(NameFiles, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>只有一个二进制文件时，作者给的文件名本身是可用的名字；这些通用名不算。</summary>
+    private static readonly HashSet<string> GenericFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mod", "main", "lib", "library", "core", "assembly", "plugin", "test",
+    };
 
     private static readonly string[] IconHints = ["thumbnail", "preview", "icon", "logo", "cover"];
 
@@ -31,14 +44,8 @@ public sealed partial class WorkshopMetadataReader : IModMetadataReader
 
     private static string? ReadName(string directory)
     {
-        foreach (var relative in NameFiles)
+        foreach (var path in CandidateNameFiles(directory))
         {
-            var path = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(path))
-            {
-                continue;
-            }
-
             var text = TryRead(path);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -54,7 +61,85 @@ public sealed partial class WorkshopMetadataReader : IModMetadataReader
             }
         }
 
-        return null;
+        return ReadBinaryHint(directory);
+    }
+
+    /// <summary>浅层（最多 3 层）收集名字文件，先按目录深度、再按 NameFiles 的顺序排。</summary>
+    private static IEnumerable<string> CandidateNameFiles(string directory)
+    {
+        var candidates = new List<(int Depth, int Rank, string Path)>();
+
+        foreach (var path in EnumerateShallow(directory, 3))
+        {
+            var file = Path.GetFileName(path);
+            var rank = Array.FindIndex(NameFiles, name => name.Equals(file, StringComparison.OrdinalIgnoreCase));
+            var depth = DepthOf(directory, path);
+            if (rank < 0)
+            {
+                // About/About.xml 大小写各版本都有，按“父目录叫 About”认。
+                var isAbout = file.Equals("About.xml", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "About", StringComparison.OrdinalIgnoreCase);
+                if (isAbout)
+                {
+                    rank = NameFiles.Length;
+                }
+                else if (depth <= 1 && file.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Palworld 这类模组把元数据放在 <模组名>/<模组名>.json，文件名不固定；
+                    // 未知 json 只在一层以内、且要求里面真有 name/title 字符串（见 FromJson）才采用。
+                    rank = NameFiles.Length + 1;
+                }
+                else
+                {
+                    continue;
+                }
+            }
+
+            candidates.Add((depth, rank, path));
+        }
+
+        return candidates
+            .OrderBy(candidate => candidate.Depth)
+            .ThenBy(candidate => candidate.Rank)
+            .Select(candidate => candidate.Path);
+    }
+
+    private static int DepthOf(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        return relative.Count(c => c == Path.DirectorySeparatorChar);
+    }
+
+    /// <summary>
+    /// 没有文本元数据时退回文件名：只在根目录恰好一个 jar/dll 时使用（StS 的 BaseMod.jar、Cities 的单文件模组）。
+    /// 多个二进制文件时无法判断哪个代表模组，宁可返回 null。
+    /// </summary>
+    private static string? ReadBinaryHint(string directory)
+    {
+        List<string> binaries;
+        try
+        {
+            binaries = Directory.EnumerateFiles(directory)
+                .Where(path => path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (binaries.Count != 1)
+        {
+            return null;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(binaries[0]).Trim();
+        return name.Length >= 3 && !GenericFileNames.Contains(name) ? name : null;
     }
 
     private static string? FromText(string text)
@@ -80,7 +165,7 @@ public sealed partial class WorkshopMetadataReader : IModMetadataReader
         try
         {
             using var document = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-            foreach (var key in new[] { "name", "Name", "displayName", "DisplayName", "ModName", "modName" })
+            foreach (var key in new[] { "name", "Name", "displayName", "DisplayName", "ModName", "modName", "title", "Title", "mod_name" })
             {
                 if (document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String)
                 {

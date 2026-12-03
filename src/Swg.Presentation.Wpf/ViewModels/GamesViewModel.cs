@@ -195,10 +195,26 @@ public sealed class GameRowViewModel(GameRow row, Func<long, bool?>? policy = nu
         ? FormatSize(bytes)
         : "—";
 
-    /// <summary>1:1 封面：竖版库图按 UniformToFill 裁成正方形，文件坏了就退回占位块。</summary>
+    private ImageSource? _cover;
+    private bool _coverLoaded;
+
+    /// <summary>1:1 封面：竖版库图按 UniformToFill 裁成正方形，文件坏了就退回占位块。只解码一次。</summary>
     public ImageSource? Cover
     {
         get
+        {
+            if (!_coverLoaded)
+            {
+                _coverLoaded = true;
+                _cover = LoadCover();
+            }
+
+            return _cover;
+        }
+    }
+
+    private ImageSource? LoadCover()
+    {
         {
             if (string.IsNullOrEmpty(row.CoverPath))
             {

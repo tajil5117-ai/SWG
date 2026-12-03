@@ -15,6 +15,7 @@ using Swg.Application.Restore;
 using Swg.Application.Workshop;
 using Swg.Application.Protection;
 using Swg.Infrastructure.Data;
+using Swg.Infrastructure.Network;
 using Swg.Infrastructure.Data.Migrations;
 using Swg.Infrastructure.Data.Queries;
 using Swg.Infrastructure.Data.Repositories;
@@ -74,11 +75,28 @@ public partial class App : global::System.Windows.Application
             sp.GetRequiredService<SwgDatabase>(),
             sp.GetRequiredService<IClock>(),
             sp.GetRequiredService<IAppLogger>()));
+        collection.AddSingleton<IDatabaseRestoreService>(sp => new SqliteDatabaseRestoreService(
+            sp.GetRequiredService<SwgDatabase>(),
+            sp.GetRequiredService<IDatabaseBackupService>(),
+            sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<IAppLogger>()));
         collection.AddSingleton<IShellLauncher, ShellLauncher>();
         collection.AddSingleton<ProtectionPolicyStore>();
         collection.AddSingleton<IProtectionPolicy>(sp => sp.GetRequiredService<ProtectionPolicyStore>());
         collection.AddSingleton<IProtectionTimingStore>(sp => sp.GetRequiredService<ProtectionPolicyStore>());
         collection.AddSingleton<ILibraryQuery, SqliteLibraryQuery>();
+        collection.AddSingleton<IMissingIconSource>(sp => (IMissingIconSource)sp.GetRequiredService<ILibraryQuery>());
+        collection.AddSingleton<IGameCoverResolver>(sp => new GameCoverResolver(sp.GetRequiredService<SteamWorkshopSource>()));
+        collection.AddSingleton<IUserSettings, SettingStore>();
+        collection.AddSingleton<IThumbnailDownloader>(sp => new HttpThumbnailDownloader(
+            sp.GetRequiredService<IFileMoveGateway>()));
+        collection.AddSingleton(sp => new ModThumbnailService(
+            sp.GetRequiredService<IMissingIconSource>(),
+            sp.GetRequiredService<IModRepository>(),
+            sp.GetRequiredService<IUserSettings>(),
+            sp.GetRequiredService<IThumbnailDownloader>(),
+            sp.GetRequiredService<IAppLogger>(),
+            System.IO.Path.Combine(settings.DataRoot, "icons")));
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();
         collection.AddSingleton<IFileIdentityProbe, FileIdentityProbe>();
@@ -87,6 +105,7 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IFileMoveGateway, FileMoveGateway>();
         collection.AddSingleton<IProtectionRepository, ProtectionRepository>();
         collection.AddSingleton<ProtectionService>();
+        collection.AddSingleton<RestoreProtectionService>();
         collection.AddSingleton<IFileHasher, FileHasher>();
         collection.AddSingleton<IFileCopyGateway, FileCopier>();
         collection.AddSingleton<IBaselineRepository, BaselineRepository>();
@@ -106,7 +125,8 @@ public partial class App : global::System.Windows.Application
             provider.GetRequiredService<IAppLogger>(),
             settings.DataRoot));
         collection.AddSingleton<SteamWorkshopReader>();
-        collection.AddSingleton<IWorkshopSource, SteamWorkshopSource>();
+        collection.AddSingleton<SteamWorkshopSource>();
+        collection.AddSingleton<IWorkshopSource>(sp => sp.GetRequiredService<SteamWorkshopSource>());
         collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
         collection.AddSingleton<IGameRepository, GameRepository>();
         collection.AddSingleton<IModMetadataReader, WorkshopMetadataReader>();
@@ -151,6 +171,30 @@ public partial class App : global::System.Windows.Application
                 ? $"db backup ok {backupResult.Path} {backupResult.SizeBytes}"
                 : $"db backup failed {backupResult.Error}");
             Shutdown(backupResult.Success ? 0 : 9);
+            return;
+        }
+
+        if (options.DbRestorePath is { } restorePath)
+        {
+            var restoreDatabase = _services.GetRequiredService<SwgDatabase>();
+            var restoreService = _services.GetRequiredService<IDatabaseRestoreService>();
+            var result = restoreService.Restore(restorePath, "cli");
+            if (result.Success)
+            {
+                // 备份可能来自较旧的 schema：恢复后跑一次迁移，把库补到当前版本。
+                var outcome = restoreDatabase.InitializeAsync(warn: message => Console.WriteLine("warn: " + message))
+                    .GetAwaiter()
+                    .GetResult();
+                Console.WriteLine(
+                    $"db restore ok from={result.RestoredFrom} source={result.SourceSchemaVersion} tables={result.Tables} pre={result.PreRestoreBackup} schema={restoreDatabase.SchemaVersion} migrated={outcome.FromVersion}->{outcome.ToVersion}");
+                Shutdown(0);
+            }
+            else
+            {
+                Console.WriteLine("db restore failed: " + result.Error);
+                Shutdown(9);
+            }
+
             return;
         }
 

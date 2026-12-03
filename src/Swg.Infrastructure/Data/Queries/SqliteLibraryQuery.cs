@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using Swg.Application.Abstractions;
 using Swg.Domain.Model;
@@ -5,10 +6,11 @@ using Swg.Domain.Model;
 namespace Swg.Infrastructure.Data.Queries;
 
 /// <summary>资料库只读查询。全部参数化 SQL，六维状态逐列读出，不做合并。</summary>
-public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
+public sealed class SqliteLibraryQuery(SwgDatabase database, IGameCoverResolver? covers = null)
+    : ILibraryQuery, IMissingIconSource
 {
     private const string RowColumns = """
-        m.id, m.app_id, m.workshop_id, m.name, m.display_name, m.icon_path,
+        m.id, m.app_id, m.workshop_id, m.name, m.display_name, m.user_display_name, m.icon_path,
         (SELECT c.title FROM workshop_catalog c WHERE c.workshop_id = CAST(m.workshop_id AS INTEGER)),
         (SELECT c.outcome FROM workshop_catalog c WHERE c.workshop_id = CAST(m.workshop_id AS INTEGER)),
         (SELECT c.visibility FROM workshop_catalog c WHERE c.workshop_id = CAST(m.workshop_id AS INTEGER)),
@@ -17,7 +19,8 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
         COALESCE(s.subscription, 'unknown'), COALESCE(s.platform, 'unknown'),
         COALESCE(s.file, 'unknown'), COALESCE(s.integrity, 'unknown'),
         COALESCE(s.protection, 'unprotected'), COALESCE(s.user_manage, 'tracked'),
-        (SELECT COUNT(1) FROM mod_copy c WHERE c.mod_id = m.id)
+        (SELECT COUNT(1) FROM mod_copy c WHERE c.mod_id = m.id),
+        (SELECT g.name FROM game g WHERE g.app_id = m.app_id)
         """;
 
     public Task<LibraryStats> GetStatsAsync(CancellationToken cancellationToken = default)
@@ -69,6 +72,7 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
                        g.playtime_minutes,
                        g.last_played,
                        g.cover_path,
+                       g.library_path,
                        COUNT(m.id) AS mod_count,
                        COALESCE(SUM(CASE WHEN s.protection = 'protected_link' THEN 1 ELSE 0 END), 0) AS protected_count,
                        COALESCE((SELECT COUNT(*) FROM protection_backup pb
@@ -84,20 +88,52 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
                 GROUP BY g.app_id, g.name
                 ORDER BY mod_count DESC, g.name;
                 """;
+            var patches = new List<(long AppId, string Path)>();
             using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
             while (await reader.ReadAsync(token).ConfigureAwait(false))
             {
+                var appId = reader.GetInt64(0);
+                var libraryPath = reader.IsDBNull(6) ? null : reader.GetString(6);
+                var coverPath = reader.IsDBNull(5) ? null : reader.GetString(5);
+
+                // 老版本把封面记成“缓存目录顶层那张小图”，或者根本没记。这里补一次：
+                // 路径不存在或为空就问解析器要，拿到了顺手写回库，下次直接命中。
+                // 老记录里可能存着缓存顶层的 658 字节占位图：文件在、但图是坏的，同样要重找。
+                var coverUsable = !string.IsNullOrWhiteSpace(coverPath)
+                    && File.Exists(coverPath)
+                    && new FileInfo(coverPath).Length >= 4096;
+
+                if (covers is not null && !coverUsable)
+                {
+                    var resolved = covers.Resolve(appId, libraryPath);
+                    if (!string.IsNullOrWhiteSpace(resolved))
+                    {
+                        coverPath = resolved;
+                        patches.Add((appId, resolved));
+                    }
+                }
+
                 list.Add(new GameRow(
                     reader.GetInt64(0),
                     reader.GetString(1),
-                    reader.GetInt64(6),
                     reader.GetInt64(7),
                     reader.GetInt64(8),
                     reader.GetInt64(9),
+                    reader.GetInt64(10),
                     reader.IsDBNull(2) ? null : reader.GetInt64(2),
                     reader.IsDBNull(3) ? null : reader.GetInt64(3),
                     reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), System.Globalization.CultureInfo.InvariantCulture),
-                    reader.IsDBNull(5) ? null : reader.GetString(5)));
+                    coverPath));
+            }
+
+            foreach (var patch in patches)
+            {
+                await using var update = connection.CreateCommand();
+                update.Transaction = transaction;
+                update.CommandText = "UPDATE game SET cover_path = $path WHERE app_id = $app;";
+                update.Parameters.AddWithValue("$path", patch.Path);
+                update.Parameters.AddWithValue("$app", patch.AppId);
+                await update.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             }
 
             return list;
@@ -144,7 +180,7 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT p.id, p.mod_id, COALESCE(m.name, '(档案已删除)'), p.kind, p.root, p.rel_path,
+                SELECT p.id, p.mod_id, COALESCE(NULLIF(m.display_name, ''), m.name, '(档案已删除)'), p.kind, p.root, p.rel_path,
                        p.file_count, p.size_bytes, p.verify_state, p.verified_at, p.created_at
                 FROM protection_backup p LEFT JOIN mod m ON m.id = p.mod_id
                 WHERE p.kind = 'hard_link'
@@ -179,7 +215,7 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT p.id, p.mod_id, COALESCE(m.name, '(档案已删除)'), m.app_id, m.workshop_id,
+                SELECT p.id, p.mod_id, COALESCE(NULLIF(m.display_name, ''), m.name, '(档案已删除)'), m.app_id, m.workshop_id,
                        p.root, p.size_bytes, p.file_count, p.verify_state, p.verified_at, p.created_at,
                        p.sha256_manifest
                 FROM protection_backup p LEFT JOIN mod m ON m.id = p.mod_id
@@ -456,7 +492,7 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT p.id, p.mod_id, m.name, m.app_id, m.workshop_id, p.root, p.size_bytes, p.file_count,
+                SELECT p.id, p.mod_id, COALESCE(NULLIF(m.display_name, ''), m.name, '(档案已删除)'), m.app_id, m.workshop_id, p.root, p.size_bytes, p.file_count,
                        p.verify_state, p.verified_at, p.created_at, p.sha256_manifest
                 FROM protection_backup p
                 LEFT JOIN mod m ON m.id = p.mod_id
@@ -513,6 +549,39 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
             return rows.Count == 0 ? null : rows[0];
         }, cancellationToken);
 
+    public Task<IReadOnlyList<MissingIconRow>> ListMissingIconAsync(int limit, CancellationToken cancellationToken = default)
+        => database.WriteAsync<IReadOnlyList<MissingIconRow>>(async (connection, transaction, token) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT m.id, m.app_id, m.workshop_id, c.preview_url
+                FROM mod m
+                JOIN workshop_catalog c ON c.workshop_id = CAST(m.workshop_id AS INTEGER)
+                WHERE m.app_id IS NOT NULL
+                  AND m.workshop_id IS NOT NULL AND m.workshop_id <> ''
+                  AND (m.icon_path IS NULL OR m.icon_path = '')
+                  AND c.outcome = 'found'
+                  AND c.preview_url IS NOT NULL AND c.preview_url <> ''
+                ORDER BY m.id
+                LIMIT $limit;
+                """;
+            command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 500));
+
+            var list = new List<MissingIconRow>();
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            {
+                list.Add(new MissingIconRow(
+                    reader.GetInt64(0),
+                    reader.GetInt64(1),
+                    long.TryParse(reader.GetString(2), out var workshopId) ? workshopId : 0,
+                    reader.GetString(3)));
+            }
+
+            return list;
+        }, cancellationToken);
+
     private static async Task<IReadOnlyList<ModRow>> ReadRowsAsync(Microsoft.Data.Sqlite.SqliteCommand command, CancellationToken token)
     {
         var list = new List<ModRow>();
@@ -528,16 +597,18 @@ public sealed class SqliteLibraryQuery(SwgDatabase database) : ILibraryQuery
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
-                reader.IsDBNull(8) ? null : (int?)reader.GetInt64(8),
-                reader.IsDBNull(9) ? null : reader.GetInt64(9) != 0,
-                reader.IsDBNull(10) ? null : reader.GetString(10),
-                SqliteText.Subscription(reader.GetString(11)),
-                SqliteText.Platform(reader.GetString(12)),
-                SqliteText.File(reader.GetString(13)),
-                SqliteText.Integrity(reader.GetString(14)),
-                SqliteText.Protection(reader.GetString(15)),
-                SqliteText.UserManage(reader.GetString(16)),
-                reader.GetInt32(17)));
+                reader.IsDBNull(8) ? null : reader.GetString(8),
+                reader.IsDBNull(9) ? null : (int?)reader.GetInt64(9),
+                reader.IsDBNull(10) ? null : reader.GetInt64(10) != 0,
+                reader.IsDBNull(11) ? null : reader.GetString(11),
+                SqliteText.Subscription(reader.GetString(12)),
+                SqliteText.Platform(reader.GetString(13)),
+                SqliteText.File(reader.GetString(14)),
+                SqliteText.Integrity(reader.GetString(15)),
+                SqliteText.Protection(reader.GetString(16)),
+                SqliteText.UserManage(reader.GetString(17)),
+                reader.GetInt32(18),
+                reader.IsDBNull(19) ? null : reader.GetString(19)));
         }
 
         return list;

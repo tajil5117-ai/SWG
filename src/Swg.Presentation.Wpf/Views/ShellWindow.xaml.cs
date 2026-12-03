@@ -6,10 +6,16 @@ namespace Swg.Presentation.Wpf.Views;
 
 public partial class ShellWindow : Window
 {
+    private readonly ShellViewModel _viewModel;
+
     public ShellWindow(ShellViewModel viewModel)
     {
         InitializeComponent();
+        _viewModel = viewModel;
         DataContext = viewModel;
+
+        // 首屏数据等窗口先画出来再拉：以前是在构造/启动路径里同步读库，窗口会白屏卡住。
+        Loaded += async (_, _) => await _viewModel.StartAsync();
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

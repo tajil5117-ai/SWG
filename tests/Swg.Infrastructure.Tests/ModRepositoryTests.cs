@@ -148,4 +148,33 @@ public sealed class ModRepositoryTests : IAsyncLifetime
         Assert.Equal(b, list[1].Mod.Id);
         Assert.Null(list[1].State);
     }
+
+    [Fact]
+    public async Task 本地显示名写入后重扫不会冲掉()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var id = await _repository.UpsertAsync(NewWorkshopMod(), token);
+
+        await _repository.SetUserDisplayNameAsync(id, "我的叫法", token);
+        await _repository.UpsertAsync(NewWorkshopMod("工坊物品 2211001") with { DisplayName = "作者原名" }, token);
+
+        var stored = await _repository.FindByWorkshopIdAsync(646570, "2211001", token);
+        Assert.NotNull(stored);
+        Assert.Equal("我的叫法", stored.UserDisplayName);
+        Assert.Equal("作者原名", stored.DisplayName);
+    }
+
+    [Fact]
+    public async Task 清空本地显示名后回到自动取名()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var id = await _repository.UpsertAsync(NewWorkshopMod(), token);
+        await _repository.SetUserDisplayNameAsync(id, "临时名字", token);
+
+        await _repository.SetUserDisplayNameAsync(id, "   ", token);
+
+        var stored = await _repository.FindByWorkshopIdAsync(646570, "2211001", token);
+        Assert.NotNull(stored);
+        Assert.Null(stored.UserDisplayName);
+    }
 }

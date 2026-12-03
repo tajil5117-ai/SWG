@@ -20,7 +20,8 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
                                    identity_confidence = $confidence,
                                    user_tag = $tag, user_note = $note, user_hidden = $hidden,
                                    display_name = COALESCE($displayName, display_name),
-                                   icon_path = COALESCE($iconPath, icon_path)
+                                   icon_path = COALESCE($iconPath, icon_path),
+                                   user_display_name = COALESCE($userDisplayName, user_display_name)
                     WHERE app_id = $appId AND workshop_id = $workshopId
                     RETURNING id;
                     """;
@@ -40,9 +41,10 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
             insert.CommandText =
                 """
                 INSERT INTO mod(app_id, workshop_id, name, author, source, identity_confidence,
-                                first_seen_at, user_tag, user_note, user_hidden, display_name, icon_path)
+                                first_seen_at, user_tag, user_note, user_hidden, display_name, icon_path,
+                                user_display_name)
                 VALUES ($appId, $workshopId, $name, $author, $source, $confidence,
-                        $firstSeen, $tag, $note, $hidden, $displayName, $iconPath)
+                        $firstSeen, $tag, $note, $hidden, $displayName, $iconPath, $userDisplayName)
                 RETURNING id;
                 """;
             BindMod(insert, mod);
@@ -137,6 +139,7 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
             """
             SELECT m.id, m.app_id, m.workshop_id, m.name, m.author, m.source, m.identity_confidence,
                    m.first_seen_at, m.user_tag, m.user_note, m.user_hidden,
+                   m.display_name, m.icon_path, m.user_display_name,
                    s.mod_id, s.subscription, s.platform, s.file, s.integrity, s.protection, s.user_manage, s.updated_at
             FROM mod m
             LEFT JOIN mod_state s ON s.mod_id = m.id
@@ -151,17 +154,17 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
         {
             var mod = ReadMod(reader, offset: 0);
             ModStateSnapshot? state = null;
-            if (!reader.IsDBNull(11))
+            if (!reader.IsDBNull(14))
             {
                 state = new ModStateSnapshot(
-                    reader.GetInt64(11),
-                    SqliteText.Subscription(reader.GetString(12)),
-                    SqliteText.Platform(reader.GetString(13)),
-                    SqliteText.File(reader.GetString(14)),
-                    SqliteText.Integrity(reader.GetString(15)),
-                    SqliteText.Protection(reader.GetString(16)),
-                    SqliteText.UserManage(reader.GetString(17)),
-                    SqliteText.ParseUtc(reader.GetString(18)));
+                    reader.GetInt64(14),
+                    SqliteText.Subscription(reader.GetString(15)),
+                    SqliteText.Platform(reader.GetString(16)),
+                    SqliteText.File(reader.GetString(17)),
+                    SqliteText.Integrity(reader.GetString(18)),
+                    SqliteText.Protection(reader.GetString(19)),
+                    SqliteText.UserManage(reader.GetString(20)),
+                    SqliteText.ParseUtc(reader.GetString(21)));
             }
 
             rows.Add(new ModWithState(mod, state));
@@ -170,10 +173,35 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
         return rows;
     }
 
+    public Task SetUserDisplayNameAsync(long modId, string? name, CancellationToken cancellationToken = default)
+        => database.WriteAsync(async (connection, transaction, token) =>
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE mod SET user_display_name = $name WHERE id = $mod";
+            command.Parameters.AddWithValue("$name", string.IsNullOrWhiteSpace(name) ? DBNull.Value : name.Trim());
+            command.Parameters.AddWithValue("$mod", modId);
+            await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
+
+    public Task UpdateIconPathAsync(long modId, string? iconPath, CancellationToken cancellationToken = default)
+        => database.WriteAsync(async (connection, transaction, token) =>
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE mod SET icon_path = $path WHERE id = $mod";
+            command.Parameters.AddWithValue("$path", string.IsNullOrWhiteSpace(iconPath) ? DBNull.Value : iconPath);
+            command.Parameters.AddWithValue("$mod", modId);
+            await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
+
     private const string SelectModSql =
         """
         SELECT id, app_id, workshop_id, name, author, source, identity_confidence,
-               first_seen_at, user_tag, user_note, user_hidden, display_name, icon_path
+               first_seen_at, user_tag, user_note, user_hidden, display_name, icon_path,
+               user_display_name
         FROM mod
         """;
 
@@ -188,6 +216,7 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
         command.Parameters.AddWithValue("$hidden", mod.UserHidden ? 1 : 0);
         command.Parameters.AddWithValue("$displayName", (object?)mod.DisplayName ?? DBNull.Value);
         command.Parameters.AddWithValue("$iconPath", (object?)mod.IconPath ?? DBNull.Value);
+        command.Parameters.AddWithValue("$userDisplayName", (object?)mod.UserDisplayName ?? DBNull.Value);
     }
 
     private static Mod ReadMod(SqliteDataReader reader, int offset = 0) => new(
@@ -203,5 +232,6 @@ public sealed class ModRepository(SwgDatabase database) : IModRepository
         UserNote: reader.IsDBNull(offset + 9) ? null : reader.GetString(offset + 9),
         UserHidden: reader.GetInt64(offset + 10) != 0,
         DisplayName: reader.IsDBNull(offset + 11) ? null : reader.GetString(offset + 11),
-        IconPath: reader.IsDBNull(offset + 12) ? null : reader.GetString(offset + 12));
+        IconPath: reader.IsDBNull(offset + 12) ? null : reader.GetString(offset + 12),
+        UserDisplayName: reader.IsDBNull(offset + 13) ? null : reader.GetString(offset + 13));
 }

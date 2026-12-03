@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Protection;
 using Swg.Application.Workshop;
 using Swg.Presentation.Wpf.Infrastructure;
 
@@ -14,12 +15,16 @@ public sealed class ModsViewModel : ObservableObject
     private readonly WorkshopCatalogSync? _catalog;
     private readonly IAppLogger? _logger;
     private readonly IProtectionPolicy? _protectionPolicy;
+    private readonly IModRepository? _mods;
+    private readonly ProtectionService? _protection;
 
     private long? _appFilter;
     private string? _gameName;
 
     private readonly List<ModRowViewModel> _all = [];
+    private readonly ModThumbnailService? _thumbnails;
     private bool _loaded;
+    private bool _thumbnailsTried;
     private bool _busy;
     private string _filter = "all";
     private string _search = string.Empty;
@@ -29,9 +34,15 @@ public sealed class ModsViewModel : ObservableObject
         ILibraryQuery query,
         WorkshopCatalogSync? catalog = null,
         IAppLogger? logger = null,
-        IProtectionPolicy? protectionPolicy = null)
+        IProtectionPolicy? protectionPolicy = null,
+        IModRepository? mods = null,
+        ModThumbnailService? thumbnails = null,
+        ProtectionService? protection = null)
     {
         _query = query;
+        _mods = mods;
+        _protection = protection;
+        _thumbnails = thumbnails;
         _catalog = catalog;
         _logger = logger;
         _protectionPolicy = protectionPolicy;
@@ -89,6 +100,7 @@ public sealed class ModsViewModel : ObservableObject
             _logger?.Info("ui.workshop.sync", SyncText);
             _loaded = false;
             await EnsureLoadedAsync().ConfigureAwait(true);
+            await FillThumbnailsAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -99,6 +111,38 @@ public sealed class ModsViewModel : ObservableObject
         {
             _syncing = false;
             SyncWorkshopCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    /// <summary>
+    /// 设置里开了「从工坊补全缩略图」才真的联网；下载失败只写日志并在状态里说一声，
+    /// 不阻断列表，也不改动任何保护副本。一次会话只自动试一趟，之后每次同步再补。
+    /// </summary>
+    private async Task FillThumbnailsAsync()
+    {
+        if (_thumbnails is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var summary = await _thumbnails.FillAsync(200).ConfigureAwait(true);
+            if (summary.Attempted == 0)
+            {
+                return;
+            }
+
+            SyncText = summary.Downloaded > 0
+                ? $"{SyncText}；缩略图补了 {summary.Downloaded} 张"
+                : $"{SyncText}；{summary.Attempted} 张缩略图没下来，原因见日志";
+            _logger?.Info("ui.thumbnail.fill", SyncText);
+            _loaded = false;
+            await EnsureLoadedAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn("ui.thumbnail.fill", "缩略图补全出错：" + ex.Message);
         }
     }
 
@@ -195,7 +239,7 @@ public sealed class ModsViewModel : ObservableObject
 
             foreach (var row in await _query.ListModsAsync(PageSize, 0, cancellationToken).ConfigureAwait(true))
             {
-                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy));
+                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy, _mods, _protection));
             }
 
             _loaded = true;
@@ -205,6 +249,20 @@ public sealed class ModsViewModel : ObservableObject
         {
             IsBusy = false;
         }
+
+        TryAutoFillThumbnails();
+    }
+
+    /// <summary>首屏加载完在后台试一次缩略图补全；设置没开时服务自己会直接返回。</summary>
+    private void TryAutoFillThumbnails()
+    {
+        if (_thumbnailsTried || _thumbnails is null)
+        {
+            return;
+        }
+
+        _thumbnailsTried = true;
+        _ = FillThumbnailsAsync();
     }
 
     private void ApplyFilter()

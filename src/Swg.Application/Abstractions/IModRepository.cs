@@ -17,4 +17,12 @@ public interface IModRepository
     Task SaveStateAsync(ModStateSnapshot state, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ModWithState>> ListAsync(int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>写本地显示名；传 null 或空白表示清除，回到自动取名（作者原名 → 工坊标题 → 工坊物品 id）。</summary>
+    Task SetUserDisplayNameAsync(long modId, string? name, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    /// <summary>缩略图落地后回写绝对路径；清空表示本地没有可用图。默认空实现，测试替身不必跟着改。</summary>
+    Task UpdateIconPathAsync(long modId, string? iconPath, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }

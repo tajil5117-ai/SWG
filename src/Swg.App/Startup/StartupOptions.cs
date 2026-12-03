@@ -6,7 +6,8 @@ namespace Swg.App.Startup;
 /// --self-check &lt;目录&gt; 渲染自检，结果码 0；
 /// --steam-probe &lt;appid&gt; 只读探测本机 Steam 库，结果码 0，不建窗口；
 /// --library-scan 扫描资料库写入档案，结果码 0，不建窗口；
-/// --protect &lt;n&gt; 为最小的 n 个模组建立硬链接保护，结果码 0，不建窗口。
+/// --protect &lt;n&gt; 为最小的 n 个模组建立硬链接保护，结果码 0，不建窗口；
+/// --db-backup 给当前数据库留一份快照；--db-restore &lt;文件&gt; 用快照覆盖当前库（会先备份现有库）。
 /// </summary>
 public sealed record StartupOptions(
     bool SafeMode,
@@ -22,7 +23,8 @@ public sealed record StartupOptions(
     int PlatformCheckCount = 0,
     long? RestorePlanModId = null,
     long? RestorePlanId = null,
-    int CatalogSyncCount = 0)
+    int CatalogSyncCount = 0,
+    string? DbRestorePath = null)
 {
     public static StartupOptions Parse(IReadOnlyList<string> args)
     {
@@ -41,11 +43,15 @@ public sealed record StartupOptions(
         long? restorePlan = null;
         long? restoreRun = null;
         var catalogSync = 0;
+        string? dbRestore = null;
 
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
             {
+                case "--db-restore" when i + 1 < args.Count:
+                    dbRestore = args[++i];
+                    break;
                 case "--db-check":
                     dbCheck = true;
                     break;
@@ -104,6 +110,6 @@ public sealed record StartupOptions(
             }
         }
 
-        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, fullScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync);
+        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, fullScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync, dbRestore);
     }
 }

@@ -44,6 +44,18 @@ public static class RestoreRunner
             restored = outcome.Restored,
             failed = outcome.Failed,
             issues = outcome.Issues,
+            protection = outcome.Protection is { } protection
+                ? new
+                {
+                    rebuilt = protection.Rebuilt,
+                    root = protection.RootPath,
+                    linked = protection.Linked,
+                    skipped = protection.Skipped,
+                    failed = protection.Failed,
+                    reason = protection.Reason,
+                    issues = protection.Issues,
+                }
+                : null,
         });
         return outcome.Status == "succeeded" ? 0 : 4;
     }

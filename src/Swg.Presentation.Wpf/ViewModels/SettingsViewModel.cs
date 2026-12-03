@@ -15,6 +15,8 @@ public sealed class SettingsViewModel : ObservableObject, IPageLoadable
     private readonly ThemeService _theme;
     private readonly IDatabaseBackupService? _backup;
     private readonly IShellLauncher? _shell;
+    private readonly IUserSettings? _settings;
+    private bool _downloadThumbnails;
     private RuntimeInfo? _current;
     private string _status = "改配置请直接编辑 appsettings.json，然后重启程序。";
 
@@ -22,12 +24,14 @@ public sealed class SettingsViewModel : ObservableObject, IPageLoadable
         IRuntimeInfoProvider info,
         ThemeService theme,
         IDatabaseBackupService? backup = null,
-        IShellLauncher? shell = null)
+        IShellLauncher? shell = null,
+        IUserSettings? settings = null)
     {
         _info = info;
         _theme = theme;
         _backup = backup;
         _shell = shell;
+        _settings = settings;
         ToggleThemeCommand = new RelayCommand(p => _theme.IsDark = p is not true);
         OpenDataCommand = new RelayCommand(_ => OpenFolder(DataRoot));
         OpenLogsCommand = new RelayCommand(_ => OpenFolder(LogDirectory));
@@ -41,6 +45,44 @@ public sealed class SettingsViewModel : ObservableObject, IPageLoadable
     public ICommand OpenLogsCommand { get; }
 
     public ICommand BackupDatabaseCommand { get; }
+
+    /// <summary>
+    /// 从工坊补全缩略图的开关。开了才会在同步工坊信息、打开模组页时下载缺失图片；
+    /// 关掉只是不再下载，已经存到本地 icons 目录的图片不会删。
+    /// </summary>
+    public bool DownloadThumbnails
+    {
+        get => _downloadThumbnails;
+        set
+        {
+            if (!SetProperty(ref _downloadThumbnails, value))
+            {
+                return;
+            }
+
+            _ = SaveDownloadThumbnailsAsync(value);
+        }
+    }
+
+    private async Task SaveDownloadThumbnailsAsync(bool value)
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _settings.SetBoolAsync(SettingKeys.DownloadThumbnails, value).ConfigureAwait(true);
+            Status = value
+                ? "已开启：下次同步工坊信息或打开模组页时，会下载缺失的缩略图。"
+                : "已关闭：不再下载缩略图，已经存到本地的图片照旧显示。";
+        }
+        catch (Exception ex)
+        {
+            Status = $"保存缩略图开关失败：{ex.Message}";
+        }
+    }
 
     public string Version => _current?.Version ?? "—";
 
@@ -94,9 +136,17 @@ public sealed class SettingsViewModel : ObservableObject, IPageLoadable
             : $"打不开目录：{error}（{path}）";
     }
 
-    public Task LoadAsync(CancellationToken cancellationToken = default)
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         _current = _info.Get();
+        if (_settings is not null)
+        {
+            _downloadThumbnails = await _settings
+                .GetBoolAsync(SettingKeys.DownloadThumbnails, fallback: false, cancellationToken)
+                .ConfigureAwait(true);
+            OnPropertyChanged(nameof(DownloadThumbnails));
+        }
+
         OnPropertyChanged(nameof(Version));
         OnPropertyChanged(nameof(DataRoot));
         OnPropertyChanged(nameof(DatabasePath));
@@ -104,6 +154,5 @@ public sealed class SettingsViewModel : ObservableObject, IPageLoadable
         OnPropertyChanged(nameof(ProbeInterval));
         OnPropertyChanged(nameof(EvidenceInterval));
         OnPropertyChanged(nameof(Theme));
-        return Task.CompletedTask;
     }
 }

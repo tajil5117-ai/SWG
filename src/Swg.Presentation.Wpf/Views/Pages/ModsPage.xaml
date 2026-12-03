@@ -64,6 +64,9 @@
 
                             <!-- 六维：一维一行，绝不合并成一个“健康度” -->
                             <StackPanel Grid.Column="0">
+                                <TextBlock Text="所属游戏" Style="{StaticResource Text.Caption}" />
+                                <TextBlock Text="{Binding GameText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,10"
+                                           ToolTip="{Binding Source}" />
                                 <TextBlock Text="六个独立状态" Style="{StaticResource Text.SectionTitle}" />
                                 <ItemsControl ItemsSource="{Binding Six}" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
@@ -105,13 +108,31 @@
 
                             <!-- 保护与操作 -->
                             <StackPanel Grid.Column="2" Margin="16,0,0,0">
-                                <TextBlock Text="保护与备份" Style="{StaticResource Text.SectionTitle}" />
+                                <TextBlock Text="显示名" Style="{StaticResource Text.SectionTitle}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBox Width="170" VerticalAlignment="Center"
+                                             Text="{Binding NameInput, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Content="保存" Height="26" Margin="8,0,0,0" Style="{StaticResource Button.Ghost}"
+                                            Command="{Binding SaveNameCommand}" />
+                                    <Button Content="恢复自动" Height="26" Margin="6,0,0,0" Style="{StaticResource Button.Ghost}"
+                                            Command="{Binding ResetNameCommand}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding NameHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" />
+
+                                <TextBlock Text="保护与备份" Style="{StaticResource Text.SectionTitle}" Margin="0,12,0,0" />
 
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                     <CheckBox Content="扫描时自动建硬链接保护" IsChecked="{Binding AutoProtect, Mode=TwoWay}"
                                               VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding AutoProtectHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Content="硬链接保护" Height="28" Style="{StaticResource Button.Ghost}"
+                                            Command="{Binding ProtectCommand}" IsEnabled="{Binding CanProtect}"
+                                            ToolTip="对本地副本里的文件逐个建硬链接；不会删除任何已有保护副本" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding ProtectHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0"
+                                           TextWrapping="Wrap" MaxWidth="320" />
                                 <TextBlock Text="还没有保护记录" Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
                                            Visibility="{Binding HasProtections, Converter={StaticResource InverseBoolToVis}}" />
                                 <ItemsControl ItemsSource="{Binding Protections}" Margin="0,8,0,0">

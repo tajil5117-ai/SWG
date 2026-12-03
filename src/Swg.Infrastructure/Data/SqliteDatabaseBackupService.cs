@@ -15,8 +15,14 @@ public sealed class SqliteDatabaseBackupService(SwgDatabase database, IClock clo
         try
         {
             Directory.CreateDirectory(target);
-            var name = $"swg-{clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.db";
-            var path = Path.Combine(target, name);
+            var stamp = clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            var path = Path.Combine(target, $"swg-{stamp}.db");
+
+            // 同一秒内连备两次（例如“先备份再恢复”的自动备份）不能撞名，VACUUM INTO 不允许覆盖已有文件。
+            for (var suffix = 2; File.Exists(path); suffix++)
+            {
+                path = Path.Combine(target, $"swg-{stamp}-{suffix}.db");
+            }
 
             using (var connection = database.Open())
             using (var command = connection.CreateCommand())

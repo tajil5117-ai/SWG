@@ -4,6 +4,7 @@ using Swg.Application.Abstractions;
 using Swg.Application.Backup;
 using Swg.Application.Workshop;
 using Swg.Application.Library;
+using Swg.Application.Protection;
 using Swg.Application.Scanning;
 using Swg.Application.Restore;
 using Swg.Presentation.Wpf.Infrastructure;
@@ -32,10 +33,17 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IProtectionTimingStore? _protectionTiming;
     private readonly IProtectionPolicy? _protectionPolicy;
     private readonly FullScanService? _fullScan;
+    private readonly IModRepository? _mods;
+    private readonly ModThumbnailService? _thumbnails;
+    private readonly ProtectionService? _protection;
+    private readonly IUserSettings? _settings;
 
     private NavItemViewModel _selectedItem;
     private object _currentPage;
     private bool _isNavCollapsed;
+    private bool _isLoading;
+    private bool _started;
+    private string _loadingText = "正在读取资料库…";
 
     public ShellViewModel(
         ThemeService theme,
@@ -52,7 +60,11 @@ public sealed class ShellViewModel : ObservableObject
         IShellLauncher shell,
         IProtectionTimingStore? protectionTiming = null,
         IProtectionPolicy? protectionPolicy = null,
-        FullScanService? fullScan = null)
+        FullScanService? fullScan = null,
+        IModRepository? mods = null,
+        ModThumbnailService? thumbnails = null,
+        ProtectionService? protection = null,
+        IUserSettings? settings = null)
     {
         Theme = theme;
         _query = query;
@@ -69,7 +81,10 @@ public sealed class ShellViewModel : ObservableObject
         _protectionTiming = protectionTiming;
         _protectionPolicy = protectionPolicy;
         _fullScan = fullScan;
-        _fullScan = fullScan;
+        _mods = mods;
+        _thumbnails = thumbnails;
+        _protection = protection;
+        _settings = settings;
 
         NavItems = new ObservableCollection<NavItemViewModel>
         {
@@ -123,6 +138,19 @@ public sealed class ShellViewModel : ObservableObject
         set => SetProperty(ref _isNavCollapsed, value);
     }
 
+    /// <summary>首屏/切页读取数据期间为 true，界面盖一层加载态，按钮不被“没反应”误会。</summary>
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set => SetProperty(ref _isLoading, value);
+    }
+
+    public string LoadingText
+    {
+        get => _loadingText;
+        private set => SetProperty(ref _loadingText, value);
+    }
+
     public string VersionLabel => "0.1.0 · 开发预览";
 
     public string LibraryStatusLabel => "资料库：未检查";
@@ -165,27 +193,58 @@ public sealed class ShellViewModel : ObservableObject
         }
     }
 
-    /// <summary>当前页需要的数据。加载失败不改状态、不假装成功。</summary>
+    /// <summary>窗口显示后再拉首屏数据：只跑一次，加载期间界面照常响应。</summary>
+    public async Task StartAsync()
+    {
+        if (_started)
+        {
+            return;
+        }
+
+        _started = true;
+        await LoadCurrentAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// 当前页需要的数据。加载失败不改状态、不假装成功。
+    /// 快页面不闪加载层：超过 150ms 才把遮罩放出来，慢查询期间界面照常响应。
+    /// </summary>
     public async Task LoadCurrentAsync(CancellationToken cancellationToken = default)
     {
+        var load = LoadPageAsync(cancellationToken);
+        if (await Task.WhenAny(load, Task.Delay(150)).ConfigureAwait(true) != load && !load.IsCompleted)
+        {
+            LoadingText = "正在读取资料库…";
+            IsLoading = true;
+        }
+
         try
         {
-            switch (CurrentPage)
-            {
-                case OverviewViewModel overview:
-                    await overview.EnsureLoadedAsync(cancellationToken).ConfigureAwait(true);
-                    break;
-                case ModsViewModel mods:
-                    await mods.EnsureLoadedAsync(cancellationToken).ConfigureAwait(true);
-                    break;
-                case IPageLoadable loadable:
-                    await loadable.LoadAsync(cancellationToken).ConfigureAwait(true);
-                    break;
-            }
+            await load.ConfigureAwait(true);
         }
         catch (Exception exception)
         {
             System.Diagnostics.Debug.WriteLine(exception);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task LoadPageAsync(CancellationToken cancellationToken)
+    {
+        switch (CurrentPage)
+        {
+            case OverviewViewModel overview:
+                await overview.EnsureLoadedAsync(cancellationToken).ConfigureAwait(true);
+                break;
+            case ModsViewModel mods:
+                await mods.EnsureLoadedAsync(cancellationToken).ConfigureAwait(true);
+                break;
+            case IPageLoadable loadable:
+                await loadable.LoadAsync(cancellationToken).ConfigureAwait(true);
+                break;
         }
     }
 
@@ -193,12 +252,12 @@ public sealed class ShellViewModel : ObservableObject
     {
         "overview" => new OverviewViewModel(_query, _clock, _scan, _sessions, key => SelectByKey(key)),
         "games" => new GamesViewModel(_query, OpenGame, _protectionPolicy),
-        "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy),
+        "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy, _mods, _thumbnails, _protection),
         "scan" => new ScansViewModel(_query, _scan, _sessions, _clock, _protectionTiming, _fullScan),
         "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),
         "stats" => new StatsViewModel(_query),
-        "settings" => new SettingsViewModel(_runtime, Theme, _dbBackup, _shell),
+        "settings" => new SettingsViewModel(_runtime, Theme, _dbBackup, _shell, _settings),
         "logs" => new LogsViewModel(_query),
         _ => new PagePlaceholderViewModel(item.Title, "未定义页面。", "—"),
     };

@@ -50,51 +50,12 @@ public sealed class SteamWorkshopSource(SteamWorkshopReader reader) : IWorkshopS
                 {
                     PlaytimeMinutes = record?.PlaytimeMinutes,
                     LastPlayed = record?.LastPlayed,
-                    CoverPath = FindCover(library.Path, game.AppId),
+                    CoverPath = SteamLibraryArt.FindCover(steamRoot, library.Path, game.AppId),
                 });
             }
         }
 
         return games;
-    }
-
-    /// <summary>封面用 1:1 裁切，取竖版库图（library_600x900）；没有就返回 null，界面画占位。</summary>
-    private static string? FindCover(string libraryPath, long appId)
-    {
-        var directory = Path.Combine(libraryPath, "appcache", "librarycache", appId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (!Directory.Exists(directory))
-        {
-            return null;
-        }
-
-        string[] candidates = ["library_600x900.jpg", "library_600x900_2x.jpg", "header.jpg", "library_capsule.jpg"];
-        foreach (var name in candidates)
-        {
-            var path = Path.Combine(directory, name);
-            if (File.Exists(path))
-            {
-                return path;
-            }
-        }
-
-        // 老库/未浏览过的游戏没有固定文件名，只有 <hash>.jpg；取其中最大的一张当封面。
-        try
-        {
-            return Directory.EnumerateFiles(directory, "*.jpg", SearchOption.TopDirectoryOnly)
-                .Select(path => new FileInfo(path))
-                .Where(info => info.Length > 4 * 1024)
-                .OrderByDescending(info => info.Length)
-                .Select(info => info.FullName)
-                .FirstOrDefault();
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
     public WorkshopSourceResult ReadApp(string steamRoot, long appId)

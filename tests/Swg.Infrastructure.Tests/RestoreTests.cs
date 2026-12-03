@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
+using Swg.Application.Protection;
 using Swg.Application.Restore;
+using Swg.Domain.Model;
 using Swg.Infrastructure.FileSystem;
+using Swg.Infrastructure.Windows;
 
 namespace Swg.Infrastructure.Tests;
 
@@ -95,12 +98,81 @@ public sealed class RestoreTests
         Assert.Equal("planned", items[0].Status);
     }
 
+    [Fact]
+    public void 恢复成功后按条件重建硬链接且旧保护副本原样保留()
+    {
+        var env = new Env();
+        env.SeedHardLinkProtection("readme.txt", "v0");
+        // 模组被更新成 v1（新 inode），旧硬链接还指着 v0；现在从独立备份恢复成 v2。
+        env.ReplaceTargetFile("readme.txt", "v1");
+        env.WriteBackupFile("readme.txt", "v2");
+        env.WriteManifest();
+        env.AddBackup();
+
+        var plan = env.Service.BuildPlan(7, 1623730, 555);
+        Assert.True(plan.Planned, plan.Reason);
+
+        var outcome = env.Service.Execute(plan.PlanId!.Value);
+
+        // 恢复与保护是两个维度：恢复成功，保护重建成功，两者各自记录。
+        Assert.Equal("succeeded", outcome.Status);
+        Assert.NotNull(outcome.Protection);
+        Assert.True(outcome.Protection!.Rebuilt, outcome.Protection.Reason);
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(env.Target, "readme.txt")));
+
+        // 旧保护副本仍是恢复前的 v0：没有删除、没有覆盖。
+        Assert.Equal("v0", File.ReadAllText(Path.Combine(env.ProtectionRoot, "readme.txt")));
+        Assert.NotEqual(env.ProtectionRoot, outcome.Protection.RootPath);
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(outcome.Protection.RootPath!, "readme.txt")));
+        Assert.True(env.Links.IsHardLinkTo(
+            Path.Combine(outcome.Protection.RootPath!, "readme.txt"),
+            Path.Combine(env.Target, "readme.txt")));
+        Assert.Equal(ProtectionState.ProtectedLink, env.GetModState(7)!.Protection);
+    }
+
+    [Fact]
+    public void 重建失败不改判恢复成功且保护维度单独记失败()
+    {
+        // 硬链接网关一律失败，模拟保护目录不可写/文件系统不支持：恢复本身仍然必须成功。
+        var env = new Env(new FailingLinkGateway());
+        env.SeedHardLinkProtection("readme.txt", "v0");
+        env.ReplaceTargetFile("readme.txt", "v1");
+        env.WriteBackupFile("readme.txt", "v2");
+        env.WriteManifest();
+        env.AddBackup();
+
+        var plan = env.Service.BuildPlan(7, 1623730, 555);
+        Assert.True(plan.Planned, plan.Reason);
+
+        var outcome = env.Service.Execute(plan.PlanId!.Value);
+
+        Assert.Equal("succeeded", outcome.Status);
+        Assert.Equal(1, outcome.Restored);
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(env.Target, "readme.txt")));
+
+        // 保护维度单独报失败；旧副本仍在原处，没有被删也没有被覆盖。
+        Assert.NotNull(outcome.Protection);
+        Assert.False(outcome.Protection!.Rebuilt);
+        Assert.Equal(0, outcome.Protection.Linked);
+        Assert.Equal(ProtectionState.Failed, env.GetModState(7)!.Protection);
+        Assert.Equal("v0", File.ReadAllText(Path.Combine(env.ProtectionRoot, "readme.txt")));
+        Assert.True(env.ProtectionRecordCount == 1, env.ProtectionRecordDump);
+    }
+
+    private sealed class FailingLinkGateway : IHardLinkGateway
+    {
+        public HardLinkResult TryCreate(string linkPath, string targetPath)
+            => HardLinkResult.Fail("access_denied", "测试用：硬链接一律失败");
+
+        public bool IsHardLinkTo(string linkPath, string targetPath) => false;
+    }
+
     private sealed class Env
     {
         private readonly string _root = TestPaths.NewDirectory("restore");
         private readonly FakeProtectionRepository _protections = new();
 
-        public Env()
+        public Env(IHardLinkGateway? links = null)
         {
             Backup = Path.Combine(_root, "backup");
             // 目标目录必须长得像真实的 Steam 内容目录，定位器才认得出。
@@ -113,6 +185,16 @@ public sealed class RestoreTests
                 new FakeCopyRepository(Target, _root),
                 new FakeRootRepository(_root),
                 tree);
+            Links = links ?? new HardLinkGateway(Identity);
+            Rebuild = new RestoreProtectionService(
+                _protections,
+                Mods,
+                Identity,
+                Links,
+                tree,
+                new FileHasher(),
+                new FixedClock(),
+                new NullLogger());
             Service = new RestoreService(
                 _protections,
                 Plans,
@@ -122,7 +204,57 @@ public sealed class RestoreTests
                 new FileMoveGateway(),
                 locator,
                 new FixedClock(),
-                new NullLogger());
+                new NullLogger(),
+                Rebuild);
+        }
+
+        public FileIdentityProbe Identity { get; } = new();
+
+        public IHardLinkGateway Links { get; }
+
+        private FakeModRepository Mods { get; } = new();
+
+        public ModStateSnapshot? GetModState(long modId) => Mods.GetState(modId);
+
+        public RestoreProtectionService Rebuild { get; }
+
+        public int ProtectionRecordCount => _protections.Records.Count(record => record.Kind == "hard_link");
+
+        public string ProtectionRecordDump => string.Join(" | ", _protections.Records.Select(record =>
+            $"{record.Id}:{record.Kind}:{record.Root}:{record.RelativePath}:{record.VerifyState}"));
+        public string ProtectionRoot => Path.Combine(_root, "protect", "1623730", "555");
+
+        /// <summary>搭一个"恢复前已建硬链接保护"的现场：目标文件 + 旧保护副本 + 记录 + 已订阅状态。</summary>
+        public void SeedHardLinkProtection(string relative, string content)
+        {
+            WriteTargetFile(relative, content);
+            var linkPath = Path.Combine(ProtectionRoot, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(linkPath)!);
+            Assert.True(new HardLinkGateway(Identity).TryCreate(linkPath, Path.Combine(Target, relative)).Created);
+
+            _protections.Records.Add(new ProtectionRecord(
+                99,
+                7,
+                "hard_link",
+                ProtectionRoot,
+                "1623730/555",
+                content.Length,
+                1,
+                null,
+                null,
+                "unverified",
+                null,
+                null,
+                new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero)));
+            Mods.SetState(7, SubscriptionState.Subscribed, ProtectionState.ProtectedLink);
+        }
+
+        /// <summary>模拟文件被换成新内容（新 inode），旧硬链接仍指向旧数据。</summary>
+        public void ReplaceTargetFile(string relative, string content)
+        {
+            var path = Path.Combine(Target, relative);
+            File.Move(path, path + ".swg-bak-test");
+            File.WriteAllText(path, content);
         }
 
         public string Backup { get; }
@@ -184,6 +316,42 @@ public sealed class RestoreTests
                 null,
                 null,
                 DateTimeOffset.UtcNow));
+        }
+
+        private sealed class FakeModRepository : IModRepository
+        {
+            private readonly Dictionary<long, ModStateSnapshot> _states = [];
+
+            public ModStateSnapshot? GetState(long modId) => _states.GetValueOrDefault(modId);
+
+            public void SetState(long modId, SubscriptionState subscription, ProtectionState protection)
+                => _states[modId] = new ModStateSnapshot(
+                    modId,
+                    subscription,
+                    PlatformState.Unknown,
+                    FileState.Unknown,
+                    IntegrityState.Unknown,
+                    protection,
+                    UserManageState.Tracked,
+                    new DateTimeOffset(2026, 12, 3, 12, 0, 0, TimeSpan.Zero));
+
+            public Task<long> UpsertAsync(Mod mod, CancellationToken cancellationToken = default)
+                => Task.FromResult(mod.Id);
+
+            public Task<Mod?> FindByWorkshopIdAsync(long appId, string workshopId, CancellationToken cancellationToken = default)
+                => Task.FromResult<Mod?>(null);
+
+            public Task<ModStateSnapshot?> GetStateAsync(long modId, CancellationToken cancellationToken = default)
+                => Task.FromResult(_states.GetValueOrDefault(modId));
+
+            public Task SaveStateAsync(ModStateSnapshot state, CancellationToken cancellationToken = default)
+            {
+                _states[state.ModId] = state;
+                return Task.CompletedTask;
+            }
+
+            public Task<IReadOnlyList<ModWithState>> ListAsync(int limit, CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<ModWithState>>([]);
         }
 
         private sealed class FakeProtectionRepository : IProtectionRepository

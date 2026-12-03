@@ -144,6 +144,57 @@ public sealed class DatabaseMigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 从_V006_升级到最新保留模组数据并加上本地显示名列()
+    {
+        var options = NewOptions();
+        var pending = MigrationCatalog.FromAssembly().Where(m => m.Version <= 6).ToList();
+
+        await using (var old = new SwgDatabase(options, pending))
+        {
+            var outcome = await old.InitializeAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(6, outcome.ToVersion);
+        }
+
+        await using (var connection = new SqliteConnection($"Data Source={options.DatabasePath}"))
+        {
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using var insert = connection.CreateCommand();
+            insert.CommandText = """
+                INSERT INTO mod (workshop_id, app_id, name, author, source, identity_confidence, first_seen_at, display_name)
+                VALUES ('900001', 646570, '工坊物品 900001', '作者甲', 'workshop', 'confirmed', '2026-12-03T00:00:00Z', '作者的原始名字');
+                """;
+            await insert.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var database = new SwgDatabase(options);
+        var upgraded = await database.InitializeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(6, upgraded.FromVersion);
+        Assert.Equal(database.Migrations.Count, upgraded.ToVersion);
+
+        await using var check = database.Open();
+        await using var columns = check.CreateCommand();
+        columns.CommandText = "PRAGMA table_info(mod);";
+        var names = new List<string>();
+        await using (var reader = await columns.ExecuteReaderAsync(TestContext.Current.CancellationToken))
+        {
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                names.Add(reader.GetString(1));
+            }
+        }
+
+        Assert.Contains("user_display_name", names);
+
+        await using var row = check.CreateCommand();
+        row.CommandText = "SELECT display_name, user_display_name FROM mod WHERE workshop_id = '900001';";
+        await using var data = await row.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.True(await data.ReadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("作者的原始名字", data.GetString(0));
+        Assert.True(data.IsDBNull(1));
+    }
+
+    [Fact]
     public async Task 独立备份表带校验失败三列()
     {
         await using var database = new SwgDatabase(NewOptions());

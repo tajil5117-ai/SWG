@@ -55,6 +55,44 @@ public sealed class WorkshopMetadataTests : IDisposable
     }
 
     [Fact]
+    public void 读_metadata_xml_里的名字_Isaac()
+    {
+        File.WriteAllText(
+            Path.Combine(_root, "metadata.xml"),
+            "<metadata><name>External Item Descriptions</name><directory>externaldesc</directory></metadata>",
+            Encoding.UTF8);
+
+        Assert.Equal("External Item Descriptions", new WorkshopMetadataReader().Read(_root).DisplayName);
+    }
+
+    [Fact]
+    public void 子目录里的_Info_json_也能读到名字_Palworld()
+    {
+        var sub = Path.Combine(_root, "QuickRestart");
+        Directory.CreateDirectory(sub);
+        File.WriteAllText(Path.Combine(sub, "QuickRestart.json"), """{ "id": "QuickRestart", "name": "Quick Restart" }""", Encoding.UTF8);
+
+        Assert.Equal("Quick Restart", new WorkshopMetadataReader().Read(_root).DisplayName);
+    }
+
+    [Fact]
+    public void 两个以上二进制文件时不拿文件名当名字()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "FirstMod.dll"), [0]);
+        File.WriteAllBytes(Path.Combine(_root, "SecondMod.dll"), [0]);
+
+        Assert.Null(new WorkshopMetadataReader().Read(_root).DisplayName);
+    }
+
+    [Fact]
+    public void 只有一个_jar_时退回文件名_StS()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "BaseMod.jar"), [0]);
+
+        Assert.Equal("BaseMod", new WorkshopMetadataReader().Read(_root).DisplayName);
+    }
+
+    [Fact]
     public void 缩略图优先取_thumbnail_而不是随便一张图()
     {
         WriteImage("other.png", 4000);

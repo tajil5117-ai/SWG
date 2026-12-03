@@ -31,7 +31,8 @@ public sealed record Mod(
     string? UserNote,
     bool UserHidden,
     string? DisplayName = null,
-    string? IconPath = null)
+    string? IconPath = null,
+    string? UserDisplayName = null)
 {
     public bool IsWorkshop => Source == ModSource.Workshop;
 }

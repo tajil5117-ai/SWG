@@ -80,6 +80,11 @@ public sealed class SwgDatabase(DatabaseOptions options, IReadOnlyList<Migration
     }
 
     /// <summary>写入串行化：同一时刻只允许一个写事务，避免 SQLITE_BUSY 抖动。</summary>
+    /// <summary>
+    /// 写入串行化：同一时刻只允许一个写事务，避免 SQLITE_BUSY 抖动。
+    /// Microsoft.Data.Sqlite 的“异步”方法底层仍是同步 IO，直接在界面线程调用会把窗口钉住，
+    /// 所以整段事务丢到线程池上跑，调用方 await 回来时线程是自由的。
+    /// </summary>
     public async Task<T> WriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> work,
         CancellationToken cancellationToken = default)
@@ -87,22 +92,25 @@ public sealed class SwgDatabase(DatabaseOptions options, IReadOnlyList<Migration
         await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var connection = Open();
-            await using var transaction = (SqliteTransaction)await connection
-                .BeginTransactionAsync(cancellationToken)
-                .ConfigureAwait(false);
+            return await Task.Run(async () =>
+            {
+                await using var connection = Open();
+                await using var transaction = (SqliteTransaction)await connection
+                    .BeginTransactionAsync(cancellationToken)
+                    .ConfigureAwait(false);
 
-            try
-            {
-                var result = await work(connection, transaction, cancellationToken).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return result;
-            }
-            catch
-            {
-                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                throw;
-            }
+                try
+                {
+                    var result = await work(connection, transaction, cancellationToken).ConfigureAwait(false);
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    return result;
+                }
+                catch
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
+            }, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

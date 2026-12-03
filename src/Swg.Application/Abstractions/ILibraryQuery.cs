@@ -9,6 +9,7 @@ public sealed record ModRow(
     string? WorkshopId,
     string Name,
     string? DisplayName,
+    string? UserDisplayName,
     string? IconPath,
     string? CatalogTitle,
     string? CatalogOutcome,
@@ -21,7 +22,8 @@ public sealed record ModRow(
     IntegrityState Integrity,
     ProtectionState Protection,
     UserManageState UserManage,
-    int CopyCount);
+    int CopyCount,
+    string? GameName);
 
 /// <summary>总览页顶部的计数。每个数字都能追到具体是哪几行。</summary>
 public sealed record LibraryStats(

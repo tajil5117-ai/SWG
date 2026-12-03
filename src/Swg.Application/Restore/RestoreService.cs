@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
+using Swg.Application.Protection;
 
 namespace Swg.Application.Restore;
 
@@ -18,7 +19,11 @@ public sealed record RestoreOutcome(
     string Status,
     int Restored,
     int Failed,
-    IReadOnlyList<string> Issues);
+    IReadOnlyList<string> Issues)
+{
+    /// <summary>恢复后的保护重建结果。它和"恢复成功"是两个维度，互不覆盖。</summary>
+    public ProtectionRebuildOutcome? Protection { get; init; }
+}
 
 /// <summary>
 /// 恢复中心（《01 核心保护系统》§七，《06 技术架构》§9）。
@@ -38,7 +43,8 @@ public sealed class RestoreService(
     IFileMoveGateway mover,
     WorkshopContentLocator locator,
     IClock clock,
-    IAppLogger logger)
+    IAppLogger logger,
+    RestoreProtectionService? protectionRebuild = null)
 {
     private const string BackupSuffix = ".swg-bak-";
     private const string TempSuffix = ".swg-restore.tmp";
@@ -158,6 +164,7 @@ public sealed class RestoreService(
         var issues = new List<string>();
         var restored = 0;
         var failed = 0;
+        var restoredFiles = new List<RestoredFile>();
 
         foreach (var item in items)
         {
@@ -236,7 +243,31 @@ public sealed class RestoreService(
             }
 
             restored++;
+            restoredFiles.Add(new RestoredFile(relative, expected));
             plans.UpdateItemAsync(item.Id, "restored", null, CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        // A-023：恢复成功后按条件重建保护。失败只写保护维度，绝不影响恢复结论。
+        ProtectionRebuildOutcome? protectionOutcome = null;
+        if (protectionRebuild is not null && items.Count > 0 && restored + failed > 0)
+        {
+            try
+            {
+                protectionOutcome = protectionRebuild.Rebuild(
+                    items[0].ModId,
+                    payload.TargetDirectory,
+                    restoredFiles,
+                    failed == 0);
+            }
+            catch (Exception exception)
+            {
+                logger.Warn("protection.rebuild_failed", "重建保护出现异常，恢复结果不受影响", new Dictionary<string, object?>
+                {
+                    ["planId"] = planId,
+                    ["error"] = exception.Message,
+                });
+                protectionOutcome = ProtectionRebuildOutcome.Skip($"重建保护出现异常：{exception.Message}");
+            }
         }
 
         var status = failed > 0 ? "needs_review" : "succeeded";
@@ -250,7 +281,7 @@ public sealed class RestoreService(
             ["failed"] = failed,
         });
 
-        return new RestoreOutcome(status, restored, failed, issues);
+        return new RestoreOutcome(status, restored, failed, issues) { Protection = protectionOutcome };
     }
 
     private static bool IsInside(string root, string path)

@@ -1,7 +1,9 @@
 using System.IO;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Swg.Application.Abstractions;
+using Swg.Application.Protection;
 using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
@@ -10,7 +12,9 @@ namespace Swg.Presentation.Wpf.ViewModels;
 public sealed class ModRowViewModel(
     ModRow row,
     IReadOnlyDictionary<string, bool>? policy = null,
-    IProtectionPolicy? policyWriter = null) : ObservableObject
+    IProtectionPolicy? policyWriter = null,
+    IModRepository? mods = null,
+    ProtectionService? protection = null) : ObservableObject
 {
     public ModRow Row { get; } = row;
 
@@ -69,10 +73,53 @@ public sealed class ModRowViewModel(
 
     public long? AppId => Row.AppId;
 
-    /// <summary>有作者给的名字就显示它，否则退回“工坊物品 id”——不编、不翻译。</summary>
-    public string Name { get; } = string.IsNullOrWhiteSpace(row.DisplayName)
-        ? (string.IsNullOrWhiteSpace(row.CatalogTitle) ? row.Name : row.CatalogTitle!)
-        : row.DisplayName!;
+    private string? _alias = row.UserDisplayName;
+
+    /// <summary>本地起的名字 &gt; 作者原名 &gt; 工坊标题 &gt; “工坊物品 id”——不编、不翻译。</summary>
+    public string Name => !string.IsNullOrWhiteSpace(_alias)
+        ? _alias!
+        : (string.IsNullOrWhiteSpace(row.DisplayName)
+            ? (string.IsNullOrWhiteSpace(row.CatalogTitle) ? row.Name : row.CatalogTitle!)
+            : row.DisplayName!);
+
+    /// <summary>详情面板里的输入框：只改本地显示，不覆盖作者原名，扫描也不会冲掉。</summary>
+    public string NameInput
+    {
+        get => _nameInput;
+        set => SetProperty(ref _nameInput, value);
+    }
+
+    private string _nameInput = row.UserDisplayName ?? string.Empty;
+
+    public string NameHint => string.IsNullOrWhiteSpace(_alias)
+        ? "现在显示的是自动取到的名字；起一个本地名字只影响这台机器。"
+        : "正在用本地名字；点「恢复自动」回到作者原名。";
+
+    public ICommand SaveNameCommand => new RelayCommand(() => _ = SaveNameAsync(NameInput));
+
+    public ICommand ResetNameCommand => new RelayCommand(() => _ = SaveNameAsync(null));
+
+    private async Task SaveNameAsync(string? name)
+    {
+        if (mods is null)
+        {
+            return;
+        }
+
+        var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        try
+        {
+            await mods.SetUserDisplayNameAsync(row.Id, trimmed).ConfigureAwait(true);
+            _alias = trimmed;
+            NameInput = trimmed ?? string.Empty;
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(NameHint));
+        }
+        catch (Exception)
+        {
+            // 写不进去就保持原样，不假装成功。
+        }
+    }
 
     /// <summary>工坊侧只读信息：能否看到、是否封禁、能否找到。查不到就明说，不当作“已下架”。</summary>
     public string WorkshopStateText { get; } = DescribeCatalog(row);
@@ -86,7 +133,26 @@ public sealed class ModRowViewModel(
 
     public bool HasOriginalName { get; } = !string.IsNullOrWhiteSpace(row.DisplayName) && row.DisplayName != row.Name;
 
-    public ImageSource? Icon { get; } = LoadIcon(row.IconPath);
+    private ImageSource? _icon;
+    private bool _iconLoaded;
+
+    /// <summary>
+    /// 图标按需读：只有真正显示出来的行才去解码文件。
+    /// 以前在构造函数里一次性读完 770 张，光这一步就能把界面钉住好几秒。
+    /// </summary>
+    public ImageSource? Icon
+    {
+        get
+        {
+            if (!_iconLoaded)
+            {
+                _iconLoaded = true;
+                _icon = LoadIcon(Row.IconPath);
+            }
+
+            return _icon;
+        }
+    }
 
     public bool HasIcon => Icon is not null;
 
@@ -110,9 +176,89 @@ public sealed class ModRowViewModel(
 
     public string IntegrityKind { get; } = StatusLabels.Integrity(row.Integrity).Kind;
 
-    public string ProtectionText { get; } = StatusLabels.Protection(row.Protection).Text;
+    private string _protectionText = StatusLabels.Protection(row.Protection).Text;
+    private string _protectionKind = StatusLabels.Protection(row.Protection).Kind;
 
-    public string ProtectionKind { get; } = StatusLabels.Protection(row.Protection).Kind;
+    public string ProtectionText => _protectionText;
+
+    public string ProtectionKind => _protectionKind;
+
+    /// <summary>这个模组属于哪个游戏；读不到游戏名就退成 AppID，不假装知道。</summary>
+    public string GameText => Row.GameName
+        ?? (Row.AppId is { } appId ? $"未识别的游戏（AppID {appId}）" : "外部导入（不属于任何 Steam 游戏）");
+
+    private string _protectHint = string.Empty;
+
+    /// <summary>手动建硬链接的结果说明。失败也要说清楚，不能只留一句“已完成”。</summary>
+    public string ProtectHint { get => _protectHint; private set => SetProperty(ref _protectHint, value); }
+
+    public bool CanProtect => protection is not null
+        && Row.AppId is not null
+        && !string.IsNullOrEmpty(Row.WorkshopId)
+        && !string.IsNullOrEmpty(_sourceDirectory);
+
+    public ICommand ProtectCommand => new RelayCommand(() => _ = ProtectAsync());
+
+    private string? _sourceDirectory;
+    private ILibraryQuery? _detailQuery;
+    private bool _protecting;
+
+    private async Task ProtectAsync()
+    {
+        if (protection is null || _protecting)
+        {
+            return;
+        }
+
+        if (Row.AppId is not { } appId
+            || !long.TryParse(Row.WorkshopId, out var workshopId)
+            || string.IsNullOrEmpty(_sourceDirectory))
+        {
+            ProtectHint = "还没有本地副本，先扫描一次再建保护。";
+            return;
+        }
+
+        _protecting = true;
+        ProtectHint = "正在建硬链接…";
+        try
+        {
+            var source = _sourceDirectory;
+            var outcome = await Task.Run(() => protection.Protect(Row.Id, appId, workshopId, source)).ConfigureAwait(true);
+
+            if (outcome.Failed > 0)
+            {
+                _protectionText = "保护失败";
+                _protectionKind = "danger";
+                ProtectHint = $"新增 {outcome.Linked} 个、失败 {outcome.Failed} 个；{outcome.Issues.FirstOrDefault() ?? "没有更多细节"}";
+            }
+            else
+            {
+                _protectionText = "硬链接保护";
+                _protectionKind = "success";
+                ProtectHint = outcome.Linked == 0
+                    ? "这些文件以前就链过了，没有新增。"
+                    : $"已建 {outcome.Linked} 个硬链接，位置 {outcome.RootPath}。";
+            }
+
+            OnPropertyChanged(nameof(ProtectionText));
+            OnPropertyChanged(nameof(ProtectionKind));
+
+            // 保护记录变了，把明细重新拉一次，列表里立刻能看到新记录。
+            IsDetailLoaded = false;
+            if (_detailQuery is not null)
+            {
+                await LoadDetailAsync(_detailQuery).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ProtectHint = $"建保护时出错：{exception.Message}";
+        }
+        finally
+        {
+            _protecting = false;
+        }
+    }
 
     public string PlatformText { get; } = StatusLabels.Platform(row.Platform).Text;
 
@@ -225,6 +371,7 @@ public sealed class ModRowViewModel(
         }
 
         _detailLoading = true;
+        _detailQuery = query;
         try
         {
             var detail = await query.GetModDetailAsync(Row.Id, Row.WorkshopId, cancellationToken).ConfigureAwait(true);
@@ -242,6 +389,16 @@ public sealed class ModRowViewModel(
             {
                 Copies.Add(new DetailCopyRow(copy.LibraryPath, copy.RelativePath, FormatBytes(copy.SizeBytes)));
             }
+
+            _sourceDirectory = detail.Copies.Count > 0
+                ? Path.Combine(detail.Copies[0].LibraryPath, detail.Copies[0].RelativePath)
+                : null;
+            if (_sourceDirectory is null)
+            {
+                ProtectHint = "没有本地副本，无法建硬链接。";
+            }
+
+            OnPropertyChanged(nameof(CanProtect));
 
             Protections.Clear();
             foreach (var record in detail.Protections)

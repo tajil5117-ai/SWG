@@ -21,6 +21,7 @@ public static class Format
         "verified" => "已校验",
         "failed" => "校验失败",
         "unverified" => "未校验",
+        "superseded" => "已被新目录取代",
         _ => "未知",
     };
 }
