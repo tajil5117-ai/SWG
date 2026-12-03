@@ -106,6 +106,12 @@
                             <!-- 保护与操作 -->
                             <StackPanel Grid.Column="2" Margin="16,0,0,0">
                                 <TextBlock Text="保护与备份" Style="{StaticResource Text.SectionTitle}" />
+
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <CheckBox Content="扫描时自动建硬链接保护" IsChecked="{Binding AutoProtect, Mode=TwoWay}"
+                                              VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding AutoProtectHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" />
                                 <TextBlock Text="还没有保护记录" Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
                                            Visibility="{Binding HasProtections, Converter={StaticResource InverseBoolToVis}}" />
                                 <ItemsControl ItemsSource="{Binding Protections}" Margin="0,8,0,0">

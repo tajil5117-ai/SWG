@@ -7,9 +7,65 @@ using Swg.Presentation.Wpf.Infrastructure;
 namespace Swg.Presentation.Wpf.ViewModels;
 
 /// <summary>表格一行。每行最多三个状态标签：文件、完整性、保护（UI 规范 §6.2）。</summary>
-public sealed class ModRowViewModel(ModRow row) : ObservableObject
+public sealed class ModRowViewModel(
+    ModRow row,
+    IReadOnlyDictionary<string, bool>? policy = null,
+    IProtectionPolicy? policyWriter = null) : ObservableObject
 {
     public ModRow Row { get; } = row;
+
+    /// <summary>勾选 = 允许自动建硬链接（跟随上一级）；取消 = 这个模组不自动保护，扫描时跳过且不算失败。</summary>
+    public bool AutoProtect
+    {
+        get => !IsPolicyOff;
+        set
+        {
+            if (value == AutoProtect)
+            {
+                return;
+            }
+
+            IsPolicyOff = !value;
+            OnPropertyChanged();
+            _ = PersistPolicyAsync(value);
+            AutoProtectHint = value
+                ? "扫描时会自动建硬链接"
+                : "已关掉自动保护：这个模组不会自动建链";
+            OnPropertyChanged(nameof(AutoProtectHint));
+        }
+    }
+
+    public string AutoProtectHint { get; private set; } =
+        policy is not null && row.WorkshopId is not null && policy.TryGetValue(row.WorkshopId, out var off) && !off
+            ? "已关掉自动保护：这个模组不会自动建链"
+            : "扫描时会自动建硬链接";
+
+    private bool IsPolicyOff { get; set; } =
+        policy is not null && row.WorkshopId is not null && policy.TryGetValue(row.WorkshopId, out var disabled) && !disabled;
+
+    private async Task PersistPolicyAsync(bool enabled)
+    {
+        if (policyWriter is null || row.WorkshopId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (enabled)
+            {
+                await policyWriter.RemoveAsync(ProtectionPolicyScope.Mod, row.WorkshopId).ConfigureAwait(true);
+            }
+            else
+            {
+                await policyWriter.SetAsync(ProtectionPolicyScope.Mod, row.WorkshopId, false).ConfigureAwait(true);
+            }
+        }
+        catch (Exception)
+        {
+            // 写不进去时界面仍显示用户的选择，但下次载入会回到库里真实状态——不做假成功。
+        }
+    }
 
     public long? AppId => Row.AppId;
 

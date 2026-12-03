@@ -13,6 +13,7 @@ public sealed class ModsViewModel : ObservableObject
     private readonly ILibraryQuery _query;
     private readonly WorkshopCatalogSync? _catalog;
     private readonly IAppLogger? _logger;
+    private readonly IProtectionPolicy? _protectionPolicy;
 
     private long? _appFilter;
     private string? _gameName;
@@ -24,11 +25,16 @@ public sealed class ModsViewModel : ObservableObject
     private string _search = string.Empty;
     private string _countText = "尚未加载";
 
-    public ModsViewModel(ILibraryQuery query, WorkshopCatalogSync? catalog = null, IAppLogger? logger = null)
+    public ModsViewModel(
+        ILibraryQuery query,
+        WorkshopCatalogSync? catalog = null,
+        IAppLogger? logger = null,
+        IProtectionPolicy? protectionPolicy = null)
     {
         _query = query;
         _catalog = catalog;
         _logger = logger;
+        _protectionPolicy = protectionPolicy;
         SyncWorkshopCommand = new RelayCommand(() => _ = SyncWorkshopAsync(), () => !_syncing);
     }
 
@@ -177,9 +183,19 @@ public sealed class ModsViewModel : ObservableObject
         try
         {
             _all.Clear();
+
+            var policySet = new Dictionary<string, bool>(StringComparer.Ordinal);
+            if (_protectionPolicy is not null)
+            {
+                foreach (var pair in await _protectionPolicy.ListAsync(ProtectionPolicyScope.Mod, cancellationToken).ConfigureAwait(true))
+                {
+                    policySet[pair.Key] = pair.Value;
+                }
+            }
+
             foreach (var row in await _query.ListModsAsync(PageSize, 0, cancellationToken).ConfigureAwait(true))
             {
-                _all.Add(new ModRowViewModel(row));
+                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy));
             }
 
             _loaded = true;

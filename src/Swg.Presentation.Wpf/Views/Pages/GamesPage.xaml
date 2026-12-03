@@ -88,7 +88,10 @@
                 <TextBlock Grid.Column="7" Text="游玩时长" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="96" />
                 <TextBlock Grid.Column="8" Text="最近游玩" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="104" />
                 <TextBlock Grid.Column="9" Text="占用" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="88" />
-                <TextBlock Grid.Column="10" Text="操作" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" MinWidth="108" />
+                <StackPanel Grid.Column="10" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <TextBlock Text="自动保护" Style="{StaticResource Text.Caption}" Margin="0,0,16,0" />
+                    <TextBlock Text="操作" Style="{StaticResource Text.Caption}" />
+                </StackPanel>
             </Grid>
         </Border>
 
