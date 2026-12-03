@@ -205,6 +205,9 @@ public sealed class RestoreTests
 
             public Task UpdateVerifyAsync(long id, string verifyState, DateTimeOffset? failedAt, string? reason, CancellationToken cancellationToken = default)
                 => Task.CompletedTask;
+
+            public Task<IReadOnlyList<ProtectionRecord>> ListByKindAsync(string kind, int limit, CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<ProtectionRecord>>(Records.Where(record => record.Kind == kind).Take(limit).ToList());
         }
 
         private sealed class FakeCopyRepository(string target, string libraryRoot) : IModCopyRepository

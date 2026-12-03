@@ -163,6 +163,9 @@ public sealed class HardLinkProtectionTests
     private sealed class FakeProtectionRepository : IProtectionRepository
     {
         public List<ProtectionRecord> Added { get; } = [];
+        public Task<IReadOnlyList<ProtectionRecord>> ListByKindAsync(string kind, int limit, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<ProtectionRecord>>(Added.Where(r => r.Kind == kind).Take(limit).ToList());
+
 
         public Task<long> AddAsync(ProtectionRecord record, CancellationToken cancellationToken)
         {

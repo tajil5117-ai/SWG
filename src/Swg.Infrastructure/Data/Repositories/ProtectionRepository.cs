@@ -107,4 +107,42 @@ public sealed class ProtectionRepository(SwgDatabase database) : IProtectionRepo
         var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         return value is not null;
     }
+
+    public Task<IReadOnlyList<ProtectionRecord>> ListByKindAsync(string kind, int limit, CancellationToken cancellationToken)
+        => database.WriteAsync<IReadOnlyList<ProtectionRecord>>(async (connection, transaction, token) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT id, mod_id, kind, root, rel_path, size_bytes, file_count, sha256_manifest,
+                       verified_at, verify_state, verify_failed_at, verify_reason, created_at
+                FROM protection_backup
+                WHERE kind = $kind
+                ORDER BY id DESC
+                LIMIT $limit
+                """;
+            command.Parameters.AddWithValue("$kind", kind);
+            command.Parameters.AddWithValue("$limit", limit);
+            var list = new List<ProtectionRecord>();
+            using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            {
+                list.Add(new ProtectionRecord(
+                    reader.GetInt64(0),
+                    reader.GetInt64(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.IsDBNull(5) ? null : reader.GetInt64(5),
+                    reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                    reader.IsDBNull(7) ? null : reader.GetString(7),
+                    reader.IsDBNull(8) ? null : SqliteText.ParseUtc(reader.GetString(8)),
+                    reader.GetString(9),
+                    reader.IsDBNull(10) ? null : SqliteText.ParseUtc(reader.GetString(10)),
+                    reader.IsDBNull(11) ? null : reader.GetString(11),
+                    SqliteText.ParseUtc(reader.GetString(12))));
+            }
+
+            return list;
+        }, cancellationToken);
 }
