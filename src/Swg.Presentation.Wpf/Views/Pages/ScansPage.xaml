@@ -31,6 +31,9 @@
                       IsChecked="{Binding AutoProtect, Mode=TwoWay}" />
         </Grid>
 
+        <TextBlock Grid.Row="1" Style="{StaticResource Text.Caption}" Margin="0,44,0,0"
+                   Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding EstimateText}" />
+
         <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16">
             <StackPanel>
                 <TextBlock Text="{Binding OverviewText}" TextWrapping="Wrap" />

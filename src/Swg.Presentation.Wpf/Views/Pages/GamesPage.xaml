@@ -77,6 +77,7 @@
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Playtime" />
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Played" />
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Size" />
+                    <ColumnDefinition Width="200" />
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Action" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="2" Text="游戏" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
@@ -111,6 +112,7 @@
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Playtime" />
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Played" />
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Size" />
+                    <ColumnDefinition Width="200" />
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Action" />
                             </Grid.ColumnDefinitions>
 
@@ -148,7 +150,11 @@
                             <TextBlock Grid.Column="9" Text="{Binding SizeText}" MinWidth="88" HorizontalAlignment="Right"
                                        VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
 
-                            <Button Grid.Column="10" Style="{StaticResource Button.Secondary}" Height="28" MinWidth="108"
+                            <CheckBox Grid.Column="10" Content="自动" HorizontalAlignment="Left"
+                                      VerticalAlignment="Center" Margin="0,0,8,0"
+                                      IsChecked="{Binding AutoProtect, Mode=TwoWay}"
+                                      ToolTip="取消勾选：这个游戏下的模组扫描时不再自动建硬链接" />
+                    <Button Grid.Column="10" Style="{StaticResource Button.Secondary}" Height="28" MinWidth="108"
                                     Content="查看模组" HorizontalAlignment="Right"
                                     Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"

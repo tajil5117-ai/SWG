@@ -15,11 +15,14 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
     private bool _busy;
     private string _status = "扫描只读取文件系统与 ACF，不改任何模组文件。";
 
-    public ScansViewModel(ILibraryQuery query, LibraryScanService scan, IScanSessionStore sessions, IClock clock)
+    private readonly IProtectionTimingStore? _timing;
+
+    public ScansViewModel(ILibraryQuery query, LibraryScanService scan, IScanSessionStore sessions, IClock clock, IProtectionTimingStore? timing = null)
     {
         _query = query;
         _scan = scan;
         _sessions = sessions;
+        _timing = timing;
         _clock = clock;
         Sessions = new ObservableCollection<ScanSessionRowView>();
         Issues = new ObservableCollection<ScanIssueRow>();
@@ -57,6 +60,15 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
 
     private bool _autoProtect = true;
 
+    /// <summary>按上次实测速度给的预估；没有历史数据就明说"还没测过"，不编数字。</summary>
+    private string _estimateText = "自动保护耗时：还没有实测数据，第一次跑完会给预估。";
+
+    public string EstimateText
+    {
+        get => _estimateText;
+        private set => SetProperty(ref _estimateText, value);
+    }
+
     public bool IsBusy { get => _busy; private set { if (SetProperty(ref _busy, value)) { CommandManager.InvalidateRequerySuggested(); } } }
 
     public string LastResult
@@ -67,8 +79,22 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
 
     private string _lastResult = "还没有跑过扫描。";
 
+    private async Task RefreshEstimateAsync()
+    {
+        if (_timing is null)
+        {
+            return;
+        }
+
+        var perMod = await _timing.GetSecondsPerModAsync().ConfigureAwait(true);
+        EstimateText = perMod is null
+            ? "自动保护耗时：还没有实测数据，第一次跑完会给预估。"
+            : $"自动保护耗时：按上次实测每个模组约 {perMod:0.0} 秒（文件多的大模组会更慢）。";
+    }
+
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
+        await RefreshEstimateAsync().ConfigureAwait(true);
         var rows = await _query.ListScanSessionsAsync(200, cancellationToken).ConfigureAwait(true);
         Sessions.Clear();
         foreach (var row in rows)

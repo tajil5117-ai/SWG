@@ -18,6 +18,10 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
 {
     private readonly ILibraryQuery _query;
     private readonly Action<long, string>? _openGame;
+    private readonly IProtectionPolicy? _policy;
+    private readonly Dictionary<string, bool> _policySet = new(StringComparer.Ordinal);
+    private readonly Func<long, bool> _getPolicy;
+    private readonly Action<long, bool> _setPolicy;
     private readonly List<GameRow> _rows = [];
     private bool _loaded;
     private bool _busy;
@@ -29,10 +33,22 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
     {
     }
 
-    public GamesViewModel(ILibraryQuery query, Action<long, string>? openGame)
+    public GamesViewModel(ILibraryQuery query, Action<long, string>? openGame, IProtectionPolicy? protectionPolicy = null)
     {
         _query = query;
         _openGame = openGame;
+        _policy = protectionPolicy;
+        _getPolicy = appId =>
+            !_policySet.TryGetValue(appId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var enabled) || enabled;
+        _setPolicy = (appId, enabled) =>
+        {
+            var key = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _policySet[key] = enabled;
+            if (_policy is not null)
+            {
+                _ = Task.Run(() => _policy.SetAsync(ProtectionPolicyScope.Game, key, enabled));
+            }
+        };
         OpenCommand = new RelayCommand(parameter =>
         {
             if (parameter is GameRowViewModel row)
@@ -81,6 +97,7 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
         {
             _rows.Clear();
             _rows.AddRange(await _query.ListGamesAsync(cancellationToken).ConfigureAwait(true));
+            await LoadPolicyAsync().ConfigureAwait(true);
             ApplySort();
             _loaded = true;
         }
@@ -92,6 +109,20 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
 
     public Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
         => _loaded ? Task.CompletedTask : LoadAsync(cancellationToken);
+
+    private async Task LoadPolicyAsync()
+    {
+        if (_policy is null)
+        {
+            return;
+        }
+
+        var stored = await _policy.ListAsync(ProtectionPolicyScope.Game).ConfigureAwait(true);
+        foreach (var pair in stored)
+        {
+            _policySet[pair.Key] = pair.Value;
+        }
+    }
 
     private void ApplySort()
     {
@@ -108,7 +139,7 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
         Games.Clear();
         foreach (var row in sorted)
         {
-            Games.Add(new GameRowViewModel(row));
+            Games.Add(new GameRowViewModel(row, appId => _getPolicy(appId), (appId, enabled) => _setPolicy(appId, enabled ?? true)));
         }
 
         CountText = _rows.Count == 0
@@ -120,8 +151,19 @@ public sealed class GamesViewModel : ObservableObject, IPageLoadable
 
 public sealed record SortOption(string Key, string Label);
 
-public sealed class GameRowViewModel(GameRow row)
+public sealed class GameRowViewModel(GameRow row, Func<long, bool?>? policy = null, Action<long, bool?>? setPolicy = null) : ObservableObject
 {
+    /// <summary>true=跟随默认（允许）；false=这个游戏不自动建保护。</summary>
+    public bool AutoProtect
+    {
+        get => policy?.Invoke(row.AppId) ?? true;
+        set
+        {
+            setPolicy?.Invoke(row.AppId, value);
+            OnPropertyChanged();
+        }
+    }
+
     public long AppId => row.AppId;
 
     public string Name => row.Name;

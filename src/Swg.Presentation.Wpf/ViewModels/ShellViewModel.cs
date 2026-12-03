@@ -28,6 +28,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IDatabaseBackupService _dbBackup;
     private readonly IShellLauncher _shell;
     private readonly IAppLogger _logger;
+    private readonly IProtectionTimingStore? _protectionTiming;
 
     private NavItemViewModel _selectedItem;
     private object _currentPage;
@@ -45,7 +46,8 @@ public sealed class ShellViewModel : ObservableObject
         IAppLogger logger,
         IndependentBackupService backup,
         IDatabaseBackupService dbBackup,
-        IShellLauncher shell)
+        IShellLauncher shell,
+        IProtectionTimingStore? protectionTiming = null)
     {
         Theme = theme;
         _query = query;
@@ -59,6 +61,7 @@ public sealed class ShellViewModel : ObservableObject
         _backup = backup;
         _dbBackup = dbBackup;
         _shell = shell;
+        _protectionTiming = protectionTiming;
 
         NavItems = new ObservableCollection<NavItemViewModel>
         {
@@ -183,7 +186,7 @@ public sealed class ShellViewModel : ObservableObject
         "overview" => new OverviewViewModel(_query, _clock, _scan, _sessions, key => SelectByKey(key)),
         "games" => new GamesViewModel(_query, OpenGame),
         "mods" => new ModsViewModel(_query, _catalog, _logger),
-        "scan" => new ScansViewModel(_query, _scan, _sessions, _clock),
+        "scan" => new ScansViewModel(_query, _scan, _sessions, _clock, _protectionTiming),
         "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),
         "stats" => new StatsViewModel(_query),

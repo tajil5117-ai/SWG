@@ -25,6 +25,17 @@ public sealed class ProtectionPolicyStore(SwgDatabase database) : IProtectionPol
     public Task SetAsync(ProtectionPolicyScope scope, string targetKey, bool enabled, CancellationToken ct = default)
         => WriteAsync(Prefix(scope) + targetKey, enabled ? "1" : "0", ct);
 
+    public Task RemoveAsync(ProtectionPolicyScope scope, string targetKey, CancellationToken ct = default)
+        => database.WriteAsync<bool>(async (connection, transaction, token) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM setting WHERE key = $k";
+            command.Parameters.AddWithValue("$k", Prefix(scope) + targetKey);
+            await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            return true;
+        }, ct);
+
     public async Task<IReadOnlyDictionary<string, bool>> ListAsync(ProtectionPolicyScope scope, CancellationToken ct = default)
     {
         var prefix = Prefix(scope);

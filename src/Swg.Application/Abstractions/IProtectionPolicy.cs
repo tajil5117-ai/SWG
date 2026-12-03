@@ -12,6 +12,9 @@ public interface IProtectionPolicy
 
     Task SetAsync(ProtectionPolicyScope scope, string targetKey, bool enabled, CancellationToken ct = default);
 
+    /// <summary>删掉这条策略，恢复为"跟随上一级"（模组 → 游戏 → 默认允许）。</summary>
+    Task RemoveAsync(ProtectionPolicyScope scope, string targetKey, CancellationToken ct = default);
+
     Task<IReadOnlyDictionary<string, bool>> ListAsync(ProtectionPolicyScope scope, CancellationToken ct = default);
 }
 
