@@ -92,7 +92,19 @@ public sealed class ScansViewModel : ObservableObject, IPageLoadable
                 FullScanText = p.Text;
             });
 
+            var startedAt = _clock.UtcNow;
+            var sessionId = await _sessions.StartAsync("full", startedAt).ConfigureAwait(true);
             var summary = await _fullScan.RunAsync(progress, _fullCancel.Token).ConfigureAwait(true);
+            await _sessions.FinishAsync(
+                    sessionId,
+                    _clock.UtcNow,
+                    "succeeded",
+                    summary.FilesScanned,
+                    summary.Issues.Count,
+                    null,
+                    summary.Issues)
+                .ConfigureAwait(true);
+
             FullScanPercent = 100;
             FullScanText = summary.OneLine;
             await LoadAsync().ConfigureAwait(true);

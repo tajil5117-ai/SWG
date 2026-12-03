@@ -246,6 +246,71 @@ public partial class App : global::System.Windows.Application
             return;
         }
 
+        if (options.FullScan)
+        {
+            try
+            {
+                var sessions = _services.GetRequiredService<IScanSessionStore>();
+                var clock = _services.GetRequiredService<IClock>();
+                var full = _services.GetRequiredService<FullScanService>();
+                var sessionId = sessions.StartAsync("full", clock.UtcNow).GetAwaiter().GetResult();
+                int code;
+                FullScanSummary? summary = null;
+                try
+                {
+                    summary = full.RunAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+                    code = summary.Issues.Count == 0 ? 0 : 3;
+                    sessions.FinishAsync(
+                            sessionId,
+                            clock.UtcNow,
+                            "succeeded",
+                            summary.FilesScanned,
+                            summary.Issues.Count,
+                            null,
+                            summary.Issues)
+                        .GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    sessions.FinishAsync(sessionId, clock.UtcNow, "failed", 0, 0, ex.Message).GetAwaiter().GetResult();
+                    throw;
+                }
+
+                var probeDirectory = System.IO.Path.Combine(settings.DataRoot, "probe");
+                System.IO.Directory.CreateDirectory(probeDirectory);
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(probeDirectory, "full-scan.json"),
+                    System.Text.Json.JsonSerializer.Serialize(
+                        new
+                        {
+                            ok = summary.Issues.Count == 0,
+                            summary.FilesScanned,
+                            summary.FilesVerified,
+                            summary.FilesModified,
+                            summary.FilesMissing,
+                            summary.FilesUnknown,
+                            summary.BackupsChecked,
+                            summary.BackupsFailed,
+                            summary.LinksChecked,
+                            summary.LinksBroken,
+                            seconds = summary.Duration.TotalSeconds,
+                            issues = summary.Issues.Take(200).ToList(),
+                        },
+                        new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+
+                AppendOperation("scan", "完整扫描", null, code);
+                _logger.Info("scan.full.cli", summary.OneLine, null);
+                Shutdown(code);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("scan.full", "完整扫描失败", ex);
+                Shutdown(7);
+            }
+
+            return;
+        }
+
         if (options.ProtectCount > 0)
         {
             try

@@ -13,6 +13,7 @@ public sealed record StartupOptions(
     string? SelfCheckDirectory,
     long? SteamProbeAppId,
     bool LibraryScan,
+    bool FullScan,
     int ProtectCount,
     long? ProtectModId = null,
     long? BackupModId = null,
@@ -29,6 +30,7 @@ public sealed record StartupOptions(
         string? selfCheck = null;
         long? steamProbe = null;
         var libraryScan = false;
+        var fullScan = false;
         var protectCount = 0;
         long? protectModId = null;
         long? backupModId = null;
@@ -59,6 +61,9 @@ public sealed record StartupOptions(
                 case "--steam-probe" when i + 1 < args.Count && long.TryParse(args[i + 1], out var appId):
                     steamProbe = appId;
                     i++;
+                    break;
+                case "--full-scan":
+                    fullScan = true;
                     break;
                 case "--library-scan":
                     libraryScan = true;
@@ -99,6 +104,6 @@ public sealed record StartupOptions(
             }
         }
 
-        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync);
+        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, fullScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync);
     }
 }
