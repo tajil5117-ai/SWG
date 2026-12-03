@@ -158,7 +158,7 @@ public sealed class GameRowViewModel(GameRow row)
     {
         get
         {
-            if (string.IsNullOrEmpty(row.CoverPath) || !File.Exists(row.CoverPath))
+            if (string.IsNullOrEmpty(row.CoverPath))
             {
                 return null;
             }
