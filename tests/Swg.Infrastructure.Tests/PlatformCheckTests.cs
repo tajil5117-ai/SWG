@@ -145,6 +145,23 @@ public sealed class PlatformCheckTests
         return (service, mods, clock);
     }
 
+    private static (PlatformCheckService Service, FakeModRepository Mods, MutableClock Clock) Build(
+        int modCount,
+        IDelistedBackupHook hook,
+        params ProbeOutcome[] outcomes)
+    {
+        var (service, mods, clock) = Build(modCount, outcomes);
+        var withHook = new PlatformCheckService(
+            new FakeGateway(outcomes),
+            new FakeProbeRepository(),
+            mods,
+            clock,
+            new NullLogger(),
+            TimeSpan.Zero,
+            hook);
+        return (withHook, mods, clock);
+    }
+
     private sealed class NullLogger : IAppLogger
     {
         public void Write(LogEntry entry)
@@ -258,6 +275,37 @@ public sealed class PlatformCheckTests
         {
             _states[state.ModId] = state;
             return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 判定下架的那次会触发自动备份一次()
+    {
+        var hook = new CountingHook();
+        var (service, _, clock) = Build(1, hook, ProbeOutcome.NotAvailable, ProbeOutcome.NotAvailable);
+        clock.UtcNow = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+
+        await service.RunAsync(10, TestContext.Current.CancellationToken);
+        var callsBeforeDelisted = hook.Calls;
+
+        clock.UtcNow = clock.UtcNow.AddHours(6).AddMinutes(1);
+        var second = await service.RunAsync(10, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, second.Delisted);
+        Assert.Equal(0, callsBeforeDelisted);
+        Assert.Equal(1, hook.Calls);
+        Assert.Contains(second.Issues, issue => issue.Contains("已自动建立独立备份", StringComparison.Ordinal));
+    }
+
+    private sealed class CountingHook : Swg.Application.Probe.IDelistedBackupHook
+    {
+        public int Calls { get; private set; }
+
+        public bool TryBackupOnDelisted(long modId, long appId, long workshopId, out string reason)
+        {
+            Calls++;
+            reason = "测试钩子";
+            return true;
         }
     }
 }

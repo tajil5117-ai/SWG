@@ -14,6 +14,29 @@ public sealed class FileTree : IFileTree
         ReturnSpecialDirectories = false,
     };
 
+    public bool FileExists(string fullPath)
+        => File.Exists(fullPath);
+
+    public bool DirectoryExists(string fullPath)
+        => Directory.Exists(fullPath);
+
+    public string? ReadAllText(string fullPath)
+    {
+        try
+        {
+            return File.Exists(fullPath) ? File.ReadAllText(fullPath) : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+
     public IReadOnlyList<FileTreeEntry> ListFiles(string rootPath)
     {
         if (!Directory.Exists(rootPath))

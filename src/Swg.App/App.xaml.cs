@@ -8,7 +8,9 @@ using Swg.App.Startup;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
 using Swg.Application.Backup;
+using Swg.Application.Library;
 using Swg.Application.Probe;
+using Swg.Application.Restore;
 using Swg.Application.Protection;
 using Swg.Infrastructure.Data;
 using Swg.Infrastructure.Data.Migrations;
@@ -66,6 +68,7 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IFileIdentityProbe, FileIdentityProbe>();
         collection.AddSingleton<IHardLinkGateway, HardLinkGateway>();
         collection.AddSingleton<IFileTree, FileTree>();
+        collection.AddSingleton<IFileMoveGateway, FileMoveGateway>();
         collection.AddSingleton<IProtectionRepository, ProtectionRepository>();
         collection.AddSingleton<ProtectionService>();
         collection.AddSingleton<IFileHasher, FileHasher>();
@@ -75,6 +78,16 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IWorkshopProbeGateway, HttpWorkshopProbeGateway>();
         collection.AddSingleton<IWorkshopProbeRepository, WorkshopProbeRepository>();
         collection.AddSingleton<PlatformCheckService>();
+        collection.AddSingleton<WorkshopContentLocator>();
+        collection.AddSingleton<IRestoreRepository, RestoreRepository>();
+        collection.AddSingleton<RestoreService>();
+        collection.AddSingleton<IDelistedBackupHook>(provider => new DelistedBackupHook(
+            provider.GetRequiredService<IProtectionRepository>(),
+            provider.GetRequiredService<IndependentBackupService>(),
+            provider.GetRequiredService<WorkshopContentLocator>(),
+            provider.GetRequiredService<IModRepository>(),
+            provider.GetRequiredService<IAppLogger>(),
+            settings.DataRoot));
         collection.AddSingleton<SteamWorkshopReader>();
         collection.AddSingleton<IWorkshopSource, SteamWorkshopSource>();
         collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
@@ -222,6 +235,25 @@ public partial class App : global::System.Windows.Application
                 Shutdown(7);
             }
 
+            return;
+        }
+
+        if (options.RestorePlanModId is { } planModId)
+        {
+            Shutdown(RestoreRunner.RunPlan(
+                _services.GetRequiredService<RestoreService>(),
+                _services.GetRequiredService<IModRepository>(),
+                planModId,
+                settings.DataRoot));
+            return;
+        }
+
+        if (options.RestorePlanId is { } planId)
+        {
+            Shutdown(RestoreRunner.Run(
+                planId,
+                _services.GetRequiredService<RestoreService>(),
+                settings.DataRoot));
             return;
         }
 

@@ -34,6 +34,7 @@ public sealed class PlatformCheckService
     private readonly IClock _clock;
     private readonly IAppLogger _logger;
     private readonly TimeSpan _requestSpacing;
+    private readonly IDelistedBackupHook? _backupHook;
 
     public PlatformCheckService(
         IWorkshopProbeGateway gateway,
@@ -41,9 +42,11 @@ public sealed class PlatformCheckService
         IModRepository mods,
         IClock clock,
         IAppLogger logger,
-        TimeSpan? requestSpacing = null)
+        TimeSpan? requestSpacing = null,
+        IDelistedBackupHook? backupHook = null)
     {
         _requestSpacing = requestSpacing ?? RequestSpacing;
+        _backupHook = backupHook;
         _gateway = gateway;
         _probes = probes;
         _mods = mods;
@@ -157,7 +160,21 @@ public sealed class PlatformCheckService
                            + (result.Note is { } note ? $"：{note}" : string.Empty));
             }
 
+            var before = item.Entry.State?.Platform;
             await WritePlatformStateAsync(item.Entry.Mod.Id, state, cancellationToken).ConfigureAwait(false);
+
+            // 只在"第一次确认下架"时触发一次自动备份；重复确认不重复建（钩子内部还会再查一次）。
+            if (state == PlatformState.Delisted && before != PlatformState.Delisted && _backupHook is not null)
+            {
+                if (_backupHook.TryBackupOnDelisted(item.Entry.Mod.Id, item.AppId, item.WorkshopId, out var reason))
+                {
+                    issues.Add($"{item.AppId}/{item.WorkshopId} 已自动建立独立备份");
+                }
+                else
+                {
+                    issues.Add($"{item.AppId}/{item.WorkshopId} 未建立自动备份：{reason}");
+                }
+            }
         }
 
         var summary = new PlatformCheckSummary(
