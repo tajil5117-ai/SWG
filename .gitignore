@@ -7,6 +7,7 @@
 **/obj/
 artifacts/
 publish/
+dist/
 *.user
 *.suo
 .vs/

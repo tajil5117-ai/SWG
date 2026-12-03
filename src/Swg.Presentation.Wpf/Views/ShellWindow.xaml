@@ -6,6 +6,7 @@
         xmlns:pages="clr-namespace:Swg.Presentation.Wpf.Views.Pages"
         xmlns:ui="clr-namespace:Swg.Presentation.Wpf.Controls"
         Title="SWG — Steam Workshop Guardian"
+        Icon="pack://application:,,,/Assets/swg.ico"
         Width="1440" Height="900" MinWidth="1120" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize"
@@ -97,11 +98,8 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
-                    <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource Brush.Accent.Default}">
-                        <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Font.Icon}" FontSize="12"
-                                   Foreground="{DynamicResource Brush.Text.OnAccent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Image Width="22" Height="22" Source="pack://application:,,,/Assets/swg.ico"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="SWG" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"
                                FontSize="{StaticResource FontSize.BodyLg}" />
                     <TextBlock Text="Steam Workshop Guardian" Margin="8,0,0,0" VerticalAlignment="Center"
@@ -213,6 +211,18 @@
                 </Border>
 
                 <ContentControl x:Name="PageHost" Grid.Column="1" Content="{Binding CurrentPage}" />
+                <Border Grid.Column="1" Panel.ZIndex="10"
+                        Background="{DynamicResource Brush.Bg.Canvas}"
+                        Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ProgressBar IsIndeterminate="True" Width="240" Height="3" BorderThickness="0"
+                                     Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <TextBlock Text="{Binding LoadingText}" Margin="0,14,0,0" HorizontalAlignment="Center"
+                                   Style="{StaticResource Text.Secondary}" />
+                        <TextBlock Text="读库和扫描都在后台跑，窗口可以拖动、可以点导航。" Margin="0,6,0,0"
+                                   HorizontalAlignment="Center" Style="{StaticResource Text.Caption}" />
+                    </StackPanel>
+                </Border>
             </Grid>
         </Grid>
     </Border>
