@@ -61,6 +61,10 @@
             <pages:SettingsPage />
         </DataTemplate>
 
+        <DataTemplate DataType="{x:Type vm:AboutViewModel}">
+            <pages:AboutPage />
+        </DataTemplate>
+
         <DataTemplate DataType="{x:Type vm:PagePlaceholderViewModel}">
             <StackPanel Margin="24,20,24,24">
                 <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSize.Title}" FontWeight="SemiBold" />

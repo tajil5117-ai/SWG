@@ -97,6 +97,7 @@ public sealed class ShellViewModel : ObservableObject
             new("stats", "统计分析", "\uE9D2"),
             new("settings", "设置", "\uE713"),
             new("logs", "操作日志", "\uE7C3"),
+            new("about", "关于", "\uE946"),
         };
 
         _selectedItem = NavItems[0];
@@ -259,6 +260,7 @@ public sealed class ShellViewModel : ObservableObject
         "stats" => new StatsViewModel(_query),
         "settings" => new SettingsViewModel(_runtime, Theme, _dbBackup, _shell, _settings),
         "logs" => new LogsViewModel(_query),
+        "about" => new AboutViewModel(_runtime, _shell),
         _ => new PagePlaceholderViewModel(item.Title, "未定义页面。", "—"),
     };
 }
