@@ -9,7 +9,6 @@ using Swg.Application.Abstractions;
 using Swg.Application.Rules;
 using Swg.Application.Library;
 using Swg.Application.Backup;
-using Swg.Application.Library;
 using Swg.Application.Probe;
 using Swg.Application.Restore;
 using Swg.Application.Workshop;
@@ -19,7 +18,6 @@ using Swg.Infrastructure.Data.Migrations;
 using Swg.Infrastructure.Data.Queries;
 using Swg.Infrastructure.Data.Repositories;
 using Swg.Infrastructure.FileSystem;
-using Swg.App.Diagnostics;
 using Swg.Infrastructure.Steam;
 using Swg.Infrastructure.Windows;
 using Swg.Infrastructure.Logging;
@@ -349,7 +347,12 @@ public partial class App : global::System.Windows.Application
     {
         try
         {
-            var logs = _services.GetRequiredService<IOperationLogRepository>();
+            if (_services is not { } services)
+            {
+                return;
+            }
+
+            var logs = services.GetRequiredService<IOperationLogRepository>();
             var entry = new OperationLogEntry(
                 DateTimeOffset.Now,
                 category,
@@ -362,7 +365,7 @@ public partial class App : global::System.Windows.Application
         }
         catch (Exception ex)
         {
-            _logger.Warn("operation.log", "写操作日志失败", new Dictionary<string, object?> { ["error"] = ex.Message });
+            _logger?.Warn("operation.log", "写操作日志失败", new Dictionary<string, object?> { ["error"] = ex.Message });
         }
     }
 
