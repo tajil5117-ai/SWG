@@ -69,7 +69,11 @@ public sealed record BackupRow(
     int? FileCount,
     string VerifyState,
     DateTimeOffset? VerifiedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? ManifestSha256);
+
+/// <summary>一份备份里单个文件的记录（来自 manifest.json）。</summary>
+public sealed record BackupFileRow(string RelativePath, string Sha256);
 
 /// <summary>恢复计划的一行。</summary>
 public sealed record RestorePlanRow(
@@ -131,6 +135,9 @@ public interface ILibraryQuery
     Task<IReadOnlyList<ProtectionRow>> ListProtectionAsync(int limit, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<BackupRow>> ListBackupsAsync(int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>读一份备份的 manifest.json；文件不在就返回空表，不抛异常冒充成功。</summary>
+    Task<IReadOnlyList<BackupFileRow>> ListBackupFilesAsync(string root, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RestorePlanRow>> ListRestorePlansAsync(int limit, CancellationToken cancellationToken = default);
 

@@ -7,10 +7,12 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="2*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="1.4*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1.1*" />
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0">
@@ -54,32 +56,42 @@
 
         <TextBlock Grid.Row="2" Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="硬链接保护" />
 
-        <DataGrid Grid.Row="3" Style="{StaticResource Grid}" RowHeight="44" AutoGenerateColumns="False" IsReadOnly="True"
-                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Links}">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="模组" Binding="{Binding Name}" Width="*" />
-                <DataGridTextColumn Header="方式" Binding="{Binding Kind}" Width="110" />
-                <DataGridTextColumn Header="文件" Binding="{Binding Files}" Width="100" />
-                <DataGridTemplateColumn Header="校验" Width="120">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <ui:StatusPill HorizontalAlignment="Left" VerticalAlignment="Center" Text="{Binding Verify}" Kind="{Binding VerifyKind}" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTextColumn Header="最近验证" Binding="{Binding VerifiedAt}" Width="150" />
-                <DataGridTextColumn Header="保护位置" Width="2*">
-                    <DataGridTextColumn.Binding>
-                        <Binding Path="RelativePath" />
-                    </DataGridTextColumn.Binding>
-                </DataGridTextColumn>
-            </DataGrid.Columns>
-        </DataGrid>
+        <Grid Grid.Row="3">
+            <DataGrid Style="{StaticResource Grid}" RowHeight="44" MaxHeight="300" AutoGenerateColumns="False" IsReadOnly="True"
+                      HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Links}"
+                      Visibility="{Binding HasLinks, Converter={StaticResource BoolToVis}}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="模组" Binding="{Binding Name}" Width="*" />
+                    <DataGridTextColumn Header="方式" Binding="{Binding Kind}" Width="110" />
+                    <DataGridTextColumn Header="文件" Binding="{Binding Files}" Width="100" />
+                    <DataGridTemplateColumn Header="校验" Width="120">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ui:StatusPill HorizontalAlignment="Left" VerticalAlignment="Center" Text="{Binding Verify}" Kind="{Binding VerifyKind}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="最近验证" Binding="{Binding VerifiedAt}" Width="150" />
+                    <DataGridTextColumn Header="保护位置" Binding="{Binding RelativePath}" Width="2*" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border Style="{StaticResource Card}" Padding="16" VerticalAlignment="Top"
+                    Visibility="{Binding HasLinks, Converter={StaticResource InverseBoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="还没有硬链接保护" Style="{StaticResource Text.SectionTitle}" />
+                    <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="确认订阅、本地文件存在且当前没有有效保护时，扫描会自动为每个文件建硬链接保护。硬链接与原件共用同一份数据，所以它是「防误删」而不是「独立备份」——原件被改，它也会跟着变。" />
+                </StackPanel>
+            </Border>
+        </Grid>
 
         <TextBlock Grid.Row="4" Style="{StaticResource Text.SectionTitle}" Margin="0,20,0,8" Text="独立备份" />
 
-        <DataGrid Grid.Row="5" Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True"
-                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Backups}" RowHeight="44">
+        <Grid Grid.Row="5">
+        <DataGrid Style="{StaticResource Grid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="300"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Backups}" RowHeight="44"
+                  Visibility="{Binding HasBackups, Converter={StaticResource BoolToVis}}">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="模组" Binding="{Binding Name}" Width="*" />
                 <DataGridTextColumn Header="备份时间" Binding="{Binding CreatedAt}" Width="150" />
@@ -94,9 +106,55 @@
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="110" />
                 <DataGridTextColumn Header="备份位置" Binding="{Binding ShortRoot}" Width="2*" />
+                <DataGridTemplateColumn Header="操作" Width="200">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource Button.Ghost}" Height="26" Content="文件"
+                                        Command="{Binding DataContext.ShowFilesCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Button.Ghost}" Height="26" Margin="4,0,0,0" Content="重新校验"
+                                        Command="{Binding DataContext.ReVerifyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
 
-        <TextBlock Grid.Row="6" Style="{StaticResource Text.Secondary}" Margin="0,12,0,0" Text="{Binding Status}" />
+        <Border Style="{StaticResource Card}" Padding="16" VerticalAlignment="Top"
+                Visibility="{Binding HasBackups, Converter={StaticResource InverseBoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="还没有独立备份" Style="{StaticResource Text.SectionTitle}" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="只有「工坊页面确认下架 + 两次证据间隔 ≥6 小时」才会自动建立独立备份，并逐个文件校验 SHA-256。校验不过的备份会标成失败，不会被当成可用来源。" />
+            </StackPanel>
+        </Border>
+        </Grid>
+
+        <TextBlock Grid.Row="6" Style="{StaticResource Text.Secondary}" Margin="0,10,0,0" Text="{Binding Status}" />
+
+        <TextBlock Grid.Row="7" Style="{StaticResource Text.SectionTitle}" Margin="0,10,0,6" Text="{Binding FilesTitle}" />
+
+        <Grid Grid.Row="8">
+        <DataGrid Style="{StaticResource Grid}" RowHeight="34" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" CanUserAddRows="False" ItemsSource="{Binding Files}"
+                  Visibility="{Binding HasFiles, Converter={StaticResource BoolToVis}}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="相对路径" Binding="{Binding RelativePath}" Width="*" />
+                <DataGridTextColumn Header="SHA-256（前 16 位，可复制）" Binding="{Binding ShortHash}" Width="260" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <Border Style="{StaticResource Card}" Padding="16" VerticalAlignment="Top"
+                Visibility="{Binding HasFiles, Converter={StaticResource InverseBoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="保护的规则（写死在代码里，界面改不了）" Style="{StaticResource Text.SectionTitle}" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Text="① 只有确认订阅、文件存在、且当前没有有效保护时才自动建硬链接；② 跨卷建不出硬链接，宁可报失败也不假装成功；③ 硬链接和原件共用同一份数据，改一边两边都变，所以它只防误删；④ 真正的独立备份只在工坊确认下架（两次证据间隔 ≥6 小时）后自动生成，逐文件校验 SHA-256；⑤ 任何删除、覆盖都要你二次确认，扫描本身不动任何模组文件。" />
+            </StackPanel>
+        </Border>
+        </Grid>
     </Grid>
 </UserControl>

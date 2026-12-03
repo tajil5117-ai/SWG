@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Backup;
 using Swg.Presentation.Wpf.Infrastructure;
 
 namespace Swg.Presentation.Wpf.ViewModels;
@@ -9,15 +10,84 @@ namespace Swg.Presentation.Wpf.ViewModels;
 public sealed class ProtectionViewModel : ObservableObject, IPageLoadable
 {
     private readonly ILibraryQuery _query;
+    private readonly IndependentBackupService? _backup;
     private bool _loaded;
     private string _status = "正在读取保护记录…";
+    private string _filesTitle = "选一份独立备份，看它到底存了哪些文件。";
+    private BackupRowView? _selectedBackup;
 
-    public ProtectionViewModel(ILibraryQuery query)
+    public ProtectionViewModel(ILibraryQuery query, IndependentBackupService? backup = null)
     {
         _query = query;
+        _backup = backup;
         Links = new ObservableCollection<ProtectionRowView>();
         Backups = new ObservableCollection<BackupRowView>();
+        Files = new ObservableCollection<BackupFileView>();
         LoadCommand = new RelayCommand(_ => _ = LoadAsync());
+        ReVerifyCommand = new RelayCommand(row => _ = ReVerifyAsync(row as BackupRowView), row => row is BackupRowView && _backup is not null);
+        ShowFilesCommand = new RelayCommand(row => _ = ShowFilesAsync(row as BackupRowView));
+    }
+
+    public ObservableCollection<BackupFileView> Files { get; }
+
+    public ICommand ReVerifyCommand { get; }
+
+    public ICommand ShowFilesCommand { get; }
+
+    public string FilesTitle { get => _filesTitle; private set => SetProperty(ref _filesTitle, value); }
+
+    public BackupRowView? SelectedBackup { get => _selectedBackup; set => SetProperty(ref _selectedBackup, value); }
+
+    /// <summary>重新校验一份备份：逐文件比对 manifest，结果直接落库并刷新本页。</summary>
+    public async Task ReVerifyAsync(BackupRowView? row)
+    {
+        if (row is null || _backup is null)
+        {
+            return;
+        }
+
+        Status = $"正在校验「{row.Name}」…";
+        try
+        {
+            var result = row.Manifest is null
+                ? "failed"
+                : _backup.Verify(row.Id, row.ModId, row.Root, row.Manifest);
+            Status = result == "verified"
+                ? $"「{row.Name}」校验通过：对得上 manifest.json。"
+                : $"「{row.Name}」校验没通过：文件缺失、内容变了或读不出来，详情见备份记录。";
+            await LoadAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            Status = $"校验失败：{ex.Message}";
+        }
+    }
+
+    public async Task ShowFilesAsync(BackupRowView? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        SelectedBackup = row;
+        Files.Clear();
+        try
+        {
+            foreach (var file in await _query.ListBackupFilesAsync(row.Root).ConfigureAwait(true))
+            {
+                Files.Add(new BackupFileView(file));
+            }
+
+            OnPropertyChanged(nameof(HasFiles));
+            FilesTitle = Files.Count == 0
+                ? $"「{row.Name}」的 manifest.json 读不到，无法列出文件。"
+                : $"「{row.Name}」的文件（{Files.Count} 个，来自 manifest.json）";
+        }
+        catch (Exception ex)
+        {
+            FilesTitle = $"列出文件失败：{ex.Message}";
+        }
     }
 
     public ObservableCollection<ProtectionRowView> Links { get; }
@@ -27,6 +97,12 @@ public sealed class ProtectionViewModel : ObservableObject, IPageLoadable
     public ICommand LoadCommand { get; }
 
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
+
+    public bool HasLinks => Links.Count > 0;
+
+    public bool HasBackups => Backups.Count > 0;
+
+    public bool HasFiles => Files.Count > 0;
 
     public int LinkedCount => Links.Count;
 
@@ -63,6 +139,8 @@ public sealed class ProtectionViewModel : ObservableObject, IPageLoadable
             OnPropertyChanged(nameof(LinkedFileCount));
             OnPropertyChanged(nameof(BackupCount));
             OnPropertyChanged(nameof(FailedCount));
+            OnPropertyChanged(nameof(HasLinks));
+            OnPropertyChanged(nameof(HasBackups));
         }
         catch (Exception ex)
         {
@@ -99,6 +177,10 @@ public sealed class ProtectionRowView(ProtectionRow row)
 
 public sealed class BackupRowView(BackupRow row)
 {
+    public long Id => row.Id;
+
+    public string? Manifest => row.ManifestSha256;
+
     public long ModId => row.ModId;
 
     public long? AppId => row.AppId;
@@ -137,4 +219,14 @@ public sealed class BackupRowView(BackupRow row)
     public string Root => row.Root;
 
     public bool IsFailed => row.VerifyState == "failed";
+}
+
+/// <summary>一份备份里的一行文件。</summary>
+public sealed class BackupFileView(BackupFileRow row)
+{
+    public string RelativePath => row.RelativePath;
+
+    public string ShortHash => row.Sha256.Length <= 16 ? row.Sha256 : row.Sha256[..16] + "…";
+
+    public string Sha256 => row.Sha256;
 }

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Backup;
 using Swg.Application.Workshop;
 using Swg.Application.Library;
 using Swg.Application.Restore;
@@ -23,6 +24,7 @@ public sealed class ShellViewModel : ObservableObject
 
     private readonly IRuntimeInfoProvider _runtime;
     private readonly WorkshopCatalogSync _catalog;
+    private readonly IndependentBackupService _backup;
     private readonly IAppLogger _logger;
 
     private NavItemViewModel _selectedItem;
@@ -38,7 +40,8 @@ public sealed class ShellViewModel : ObservableObject
         RestoreService restore,
         IRuntimeInfoProvider runtime,
         WorkshopCatalogSync catalog,
-        IAppLogger logger)
+        IAppLogger logger,
+        IndependentBackupService backup)
     {
         Theme = theme;
         _query = query;
@@ -49,6 +52,7 @@ public sealed class ShellViewModel : ObservableObject
         _runtime = runtime;
         _catalog = catalog;
         _logger = logger;
+        _backup = backup;
 
         NavItems = new ObservableCollection<NavItemViewModel>
         {
@@ -174,7 +178,7 @@ public sealed class ShellViewModel : ObservableObject
         "games" => new GamesViewModel(_query, OpenGame),
         "mods" => new ModsViewModel(_query, _catalog, _logger),
         "scan" => new ScansViewModel(_query, _scan, _sessions, _clock),
-        "protection" => new ProtectionViewModel(_query),
+        "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),
         "stats" => new StatsViewModel(_query),
         "settings" => new SettingsViewModel(_runtime, Theme),
