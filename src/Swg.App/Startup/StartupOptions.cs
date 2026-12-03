@@ -17,7 +17,8 @@ public sealed record StartupOptions(
     long? ProtectModId = null,
     long? BackupModId = null,
     bool BackupVerify = false,
-    bool DbCheck = false)
+    bool DbCheck = false,
+    int PlatformCheckCount = 0)
 {
     public static StartupOptions Parse(IReadOnlyList<string> args)
     {
@@ -30,6 +31,7 @@ public sealed record StartupOptions(
         long? backupModId = null;
         var backupVerify = false;
         var dbCheck = false;
+        var platformCheck = 0;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -55,6 +57,10 @@ public sealed record StartupOptions(
                     protectCount = protect;
                     i++;
                     break;
+                case "--platform-check" when i + 1 < args.Count && int.TryParse(args[i + 1], out var platformCount):
+                    platformCheck = platformCount;
+                    i++;
+                    break;
                 case "--backup" when i + 1 < args.Count && long.TryParse(args[i + 1], out var backupMod):
                     backupModId = backupMod;
                     i++;
@@ -71,6 +77,6 @@ public sealed record StartupOptions(
             }
         }
 
-        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck);
+        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, platformCheck);
     }
 }

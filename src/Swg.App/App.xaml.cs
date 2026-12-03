@@ -8,6 +8,7 @@ using Swg.App.Startup;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
 using Swg.Application.Backup;
+using Swg.Application.Probe;
 using Swg.Application.Protection;
 using Swg.Infrastructure.Data;
 using Swg.Infrastructure.Data.Migrations;
@@ -71,6 +72,9 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IFileCopyGateway, FileCopier>();
         collection.AddSingleton<IBaselineRepository, BaselineRepository>();
         collection.AddSingleton<IndependentBackupService>();
+        collection.AddSingleton<IWorkshopProbeGateway, HttpWorkshopProbeGateway>();
+        collection.AddSingleton<IWorkshopProbeRepository, WorkshopProbeRepository>();
+        collection.AddSingleton<PlatformCheckService>();
         collection.AddSingleton<SteamWorkshopReader>();
         collection.AddSingleton<IWorkshopSource, SteamWorkshopSource>();
         collection.AddSingleton<ILibraryRootRepository, LibraryRootRepository>();
@@ -218,6 +222,19 @@ public partial class App : global::System.Windows.Application
                 Shutdown(7);
             }
 
+            return;
+        }
+
+        if (options.PlatformCheckCount > 0)
+        {
+            var platformCode = PlatformCheckRunner
+                .RunAsync(
+                    _services.GetRequiredService<PlatformCheckService>(),
+                    settings.DataRoot,
+                    options.PlatformCheckCount)
+                .GetAwaiter()
+                .GetResult();
+            Shutdown(platformCode);
             return;
         }
 
