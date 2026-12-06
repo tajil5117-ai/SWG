@@ -25,6 +25,10 @@ public sealed class ModCleanupService(
     /// <summary>隔离区根目录（数据目录下的 Isolated）。</summary>
     public string IsolateRoot { get; } = isolateRoot;
 
+    /// <summary>
+    /// 历史能力：把模组目录移到隔离区。界面入口已移除（用户判断：游戏自带的模组开关更合适，
+    /// 而且订阅还在时 Steam 会重新下载）。保留实现只用于兼容旧隔离记录与删除时的收尾。
+    /// </summary>
     public async Task<ModCleanupOutcome> IsolateAsync(
         long modId, long appId, string workshopId, string? sourceDirectory, CancellationToken cancellationToken = default)
     {
@@ -70,6 +74,7 @@ public sealed class ModCleanupService(
         return new ModCleanupOutcome(true, "isolate", $"已移到 {target}", target);
     }
 
+    /// <summary>历史能力：把隔离区里的副本移回原位（界面已无入口）。</summary>
     public async Task<ModCleanupOutcome> ResumeAsync(long modId, CancellationToken cancellationToken = default)
     {
         var record = await repository.FindIsolatedAsync(modId, cancellationToken).ConfigureAwait(false);
