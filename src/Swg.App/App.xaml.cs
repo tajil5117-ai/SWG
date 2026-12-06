@@ -8,6 +8,7 @@ using Swg.App.Startup;
 using Swg.Application.Abstractions;
 using Swg.Application.Rules;
 using Swg.Application.Library;
+using Swg.Application.Mods;
 using Swg.Application.Scanning;
 using Swg.Application.Backup;
 using Swg.Application.Probe;
@@ -105,6 +106,16 @@ public partial class App : global::System.Windows.Application
         collection.AddSingleton<IFileMoveGateway, FileMoveGateway>();
         collection.AddSingleton<IProtectionRepository, ProtectionRepository>();
         collection.AddSingleton<ProtectionService>();
+        collection.AddSingleton<IModCleanupGateway, ModCleanupGateway>();
+        collection.AddSingleton<IModCleanupRepository, ModCleanupRepository>();
+        collection.AddSingleton<IUserPrompt, WpfUserPrompt>();
+        collection.AddSingleton(sp => new ModCleanupService(
+            sp.GetRequiredService<IModCleanupRepository>(),
+            sp.GetRequiredService<IModCleanupGateway>(),
+            sp.GetRequiredService<IFileTree>(),
+            sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<IAppLogger>(),
+            System.IO.Path.Combine(settings.DataRoot, "Isolated")));
         collection.AddSingleton<RestoreProtectionService>();
         collection.AddSingleton<IFileHasher, FileHasher>();
         collection.AddSingleton<IFileCopyGateway, FileCopier>();

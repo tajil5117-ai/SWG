@@ -4,6 +4,7 @@ using Swg.Application.Abstractions;
 using Swg.Application.Backup;
 using Swg.Application.Workshop;
 using Swg.Application.Library;
+using Swg.Application.Mods;
 using Swg.Application.Protection;
 using Swg.Application.Scanning;
 using Swg.Application.Restore;
@@ -36,6 +37,8 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IModRepository? _mods;
     private readonly ModThumbnailService? _thumbnails;
     private readonly ProtectionService? _protection;
+    private readonly ModCleanupService? _cleanup;
+    private readonly IUserPrompt? _prompt;
     private readonly IUserSettings? _settings;
 
     private NavItemViewModel _selectedItem;
@@ -64,7 +67,9 @@ public sealed class ShellViewModel : ObservableObject
         IModRepository? mods = null,
         ModThumbnailService? thumbnails = null,
         ProtectionService? protection = null,
-        IUserSettings? settings = null)
+        IUserSettings? settings = null,
+        ModCleanupService? cleanup = null,
+        IUserPrompt? prompt = null)
     {
         Theme = theme;
         _query = query;
@@ -84,6 +89,8 @@ public sealed class ShellViewModel : ObservableObject
         _mods = mods;
         _thumbnails = thumbnails;
         _protection = protection;
+        _cleanup = cleanup;
+        _prompt = prompt;
         _settings = settings;
 
         NavItems = new ObservableCollection<NavItemViewModel>
@@ -253,7 +260,7 @@ public sealed class ShellViewModel : ObservableObject
     {
         "overview" => new OverviewViewModel(_query, _clock, _scan, _sessions, key => SelectByKey(key)),
         "games" => new GamesViewModel(_query, OpenGame, _protectionPolicy),
-        "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy, _mods, _thumbnails, _protection),
+        "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy, _mods, _thumbnails, _protection, _cleanup, _prompt),
         "scan" => new ScansViewModel(_query, _scan, _sessions, _clock, _protectionTiming, _fullScan),
         "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),

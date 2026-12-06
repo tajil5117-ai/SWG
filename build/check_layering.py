@@ -64,6 +64,7 @@ GATEWAY_FILES = {
     "src/Swg.Infrastructure/FileSystem/FileDeleteGateway.cs",
     "src/Swg.Infrastructure/FileSystem/FileReplaceGateway.cs",
     "src/Swg.Infrastructure/FileSystem/FileMoveGateway.cs",
+    "src/Swg.Infrastructure/FileSystem/ModCleanupGateway.cs",
 }
 
 ALLOWED_PACKAGES = {"Microsoft.Extensions.DependencyInjection", "Microsoft.Data.Sqlite", "xunit.v3"}

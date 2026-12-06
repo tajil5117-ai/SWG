@@ -8,6 +8,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <InvariantGlobalization>false</InvariantGlobalization>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 构建不联网拉漏洞库：断网时 NU1900 会被当成错误挡住编译。 -->
+    <NuGetAudit>false</NuGetAudit>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <Product>Steam Workshop Guardian</Product>
     <Company>SWG</Company>

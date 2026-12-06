@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Swg.Application.Abstractions;
+using Swg.Application.Mods;
 using Swg.Application.Protection;
 using Swg.Presentation.Wpf.Infrastructure;
 
@@ -14,7 +15,9 @@ public sealed class ModRowViewModel(
     IReadOnlyDictionary<string, bool>? policy = null,
     IProtectionPolicy? policyWriter = null,
     IModRepository? mods = null,
-    ProtectionService? protection = null) : ObservableObject
+    ProtectionService? protection = null,
+    ModCleanupService? cleanup = null,
+    IUserPrompt? prompt = null) : ObservableObject
 {
     public ModRow Row { get; } = row;
 
@@ -260,6 +263,195 @@ public sealed class ModRowViewModel(
         }
     }
 
+    // ── 停用 / 删除 ──────────────────────────────────────────────
+    private string _cleanupHint = string.Empty;
+    private bool _cleanupRunning;
+    private bool _isolated;
+
+    /// <summary>停用/删除的结果说明。</summary>
+    public string CleanupHint { get => _cleanupHint; private set => SetProperty(ref _cleanupHint, value); }
+
+    /// <summary>当前是否处于"已停用（隔离中）"。</summary>
+    public string CleanupText => _isolated ? "已停用（隔离中）" : "启用中";
+
+    public string CleanupKind => _isolated ? "warning" : "neutral";
+
+    public bool CanIsolate => cleanup is not null
+        && !_isolated
+        && Row.AppId is not null
+        && !string.IsNullOrEmpty(Row.WorkshopId)
+        && !string.IsNullOrEmpty(_sourceDirectory);
+
+    public bool CanResume => cleanup is not null && _isolated;
+
+    public bool CanDeleteMod => cleanup is not null
+        && Row.AppId is not null
+        && !string.IsNullOrEmpty(Row.WorkshopId)
+        && (!string.IsNullOrEmpty(_sourceDirectory) || _isolated);
+
+    public ICommand IsolateCommand => new RelayCommand(() => _ = IsolateAsync());
+
+    public ICommand ResumeCommand => new RelayCommand(() => _ = ResumeAsync());
+
+    public ICommand DeleteModCommand => new RelayCommand(() => _ = DeleteModAsync());
+
+    private async Task IsolateAsync()
+    {
+        if (cleanup is null || _cleanupRunning)
+        {
+            return;
+        }
+
+        if (Row.AppId is not { } appId
+            || !long.TryParse(Row.WorkshopId, out _)
+            || string.IsNullOrEmpty(_sourceDirectory))
+        {
+            CleanupHint = "没有本地副本，没法停用。";
+            return;
+        }
+
+        if (prompt is not null
+            && !prompt.Confirm("停用模组",
+                $"把整个目录移到隔离区？\n\n{_sourceDirectory}\n\n隔离区：{cleanup.IsolateRoot}\n\n文件不会被删除，随时能移回来。"))
+        {
+            return;
+        }
+
+        _cleanupRunning = true;
+        CleanupHint = "正在移到隔离区…";
+        try
+        {
+            var source = _sourceDirectory;
+            var workshopId = Row.WorkshopId;
+            var outcome = await Task.Run(() => cleanup.IsolateAsync(Row.Id, appId, workshopId, source))
+                .ConfigureAwait(true);
+            Apply(outcome);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            CleanupHint = $"停用时出错：{exception.Message}";
+        }
+        finally
+        {
+            _cleanupRunning = false;
+        }
+    }
+
+    private async Task ResumeAsync()
+    {
+        if (cleanup is null || _cleanupRunning)
+        {
+            return;
+        }
+
+        if (prompt is not null && !prompt.Confirm("放回工坊目录", "把隔离的那份移回原来的工坊目录？\n\n移动完成后建议重新扫描一次。"))
+        {
+            return;
+        }
+
+        _cleanupRunning = true;
+        CleanupHint = "正在移回…";
+        try
+        {
+            var outcome = await Task.Run(() => cleanup.ResumeAsync(Row.Id)).ConfigureAwait(true);
+            Apply(outcome);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            CleanupHint = $"移回时出错：{exception.Message}";
+        }
+        finally
+        {
+            _cleanupRunning = false;
+        }
+    }
+
+    private async Task DeleteModAsync()
+    {
+        if (cleanup is null || _cleanupRunning)
+        {
+            return;
+        }
+
+        if (Row.AppId is not { } appId || !long.TryParse(Row.WorkshopId, out _))
+        {
+            CleanupHint = "这个模组没有工坊 ID，无法删除。";
+            return;
+        }
+
+        var target = _sourceDirectory ?? (cleanup.IsolateRoot + "（隔离区）");
+        if (prompt is not null
+            && !prompt.Confirm("删除模组",
+                $"真的删除？\n\n{target}\n\n会把里面的文件全部删掉，删完只能重新下载。\n保护目录里的副本不受影响。"))
+        {
+            return;
+        }
+
+        _cleanupRunning = true;
+        CleanupHint = "正在删除…";
+        try
+        {
+            var source = _sourceDirectory;
+            var workshopId = Row.WorkshopId;
+            var outcome = await Task.Run(() => cleanup.DeleteAsync(Row.Id, appId, workshopId, source))
+                .ConfigureAwait(true);
+            Apply(outcome);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            CleanupHint = $"删除时出错：{exception.Message}";
+        }
+        finally
+        {
+            _cleanupRunning = false;
+        }
+    }
+
+    private void Apply(ModCleanupOutcome outcome)
+    {
+        CleanupHint = outcome.Success
+            ? outcome.Action switch
+            {
+                "isolate" => $"已停用：{outcome.Message}",
+                "resume" => $"已移回：{outcome.Message}",
+                _ => "已删除。要恢复只能重新下载。",
+            }
+            : outcome.Message ?? "操作没有完成。";
+
+        if (!outcome.Success)
+        {
+            return;
+        }
+
+        switch (outcome.Action)
+        {
+            case "isolate":
+                _isolated = true;
+                _sourceDirectory = null;
+                break;
+            case "resume":
+                _isolated = false;
+                _sourceDirectory = outcome.IsolatedPath;
+                break;
+            case "delete":
+                _isolated = false;
+                _sourceDirectory = null;
+                break;
+        }
+
+        OnPropertyChanged(nameof(CleanupText));
+        OnPropertyChanged(nameof(CleanupKind));
+        OnPropertyChanged(nameof(CanIsolate));
+        OnPropertyChanged(nameof(CanResume));
+        OnPropertyChanged(nameof(CanDeleteMod));
+
+        IsDetailLoaded = false;
+        if (_detailQuery is not null)
+        {
+            _ = LoadDetailAsync(_detailQuery);
+        }
+    }
+
     public string PlatformText { get; } = StatusLabels.Platform(row.Platform).Text;
 
     public string PlatformKind { get; } = StatusLabels.Platform(row.Platform).Kind;
@@ -396,6 +588,24 @@ public sealed class ModRowViewModel(
             if (_sourceDirectory is null)
             {
                 ProtectHint = "没有本地副本，无法建硬链接。";
+            }
+
+            if (cleanup is not null)
+            {
+                try
+                {
+                    var isolated = await cleanup.FindIsolatedAsync(Row.Id, cancellationToken).ConfigureAwait(true);
+                    _isolated = isolated is not null;
+                    OnPropertyChanged(nameof(CleanupText));
+                    OnPropertyChanged(nameof(CleanupKind));
+                    OnPropertyChanged(nameof(CanIsolate));
+                    OnPropertyChanged(nameof(CanResume));
+                    OnPropertyChanged(nameof(CanDeleteMod));
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or IOException)
+                {
+                    CleanupHint = $"读停用状态时出错：{exception.Message}";
+                }
             }
 
             OnPropertyChanged(nameof(CanProtect));

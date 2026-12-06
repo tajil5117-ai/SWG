@@ -133,6 +133,22 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding ProtectHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0"
                                            TextWrapping="Wrap" MaxWidth="320" />
+
+                                <TextBlock Text="使用状态" Style="{StaticResource Text.SectionTitle}" Margin="0,14,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding CleanupText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Button Content="停用" Height="28" Style="{StaticResource Button.Ghost}" Margin="0,0,6,0"
+                                            Command="{Binding IsolateCommand}" IsEnabled="{Binding CanIsolate}"
+                                            ToolTip="把整个模组目录移到隔离区，随时能移回来；不删除、不动保护副本" />
+                                    <Button Content="放回" Height="28" Style="{StaticResource Button.Ghost}" Margin="0,0,6,0"
+                                            Command="{Binding ResumeCommand}" IsEnabled="{Binding CanResume}"
+                                            ToolTip="把隔离区里的副本移回原来的工坊目录" />
+                                    <Button Content="删除模组" Height="28" Command="{Binding DeleteModCommand}"
+                                            IsEnabled="{Binding CanDeleteMod}"
+                                            ToolTip="真的删除工坊目录（以及隔离区里的那一份）；保护目录里的副本不受影响" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding CleanupHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0"
+                                           TextWrapping="Wrap" MaxWidth="320" />
                                 <TextBlock Text="还没有保护记录" Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
                                            Visibility="{Binding HasProtections, Converter={StaticResource InverseBoolToVis}}" />
                                 <ItemsControl ItemsSource="{Binding Protections}" Margin="0,8,0,0">

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Swg.Application.Abstractions;
+using Swg.Application.Mods;
 using Swg.Application.Protection;
 using Swg.Application.Workshop;
 using Swg.Presentation.Wpf.Infrastructure;
@@ -17,6 +18,8 @@ public sealed class ModsViewModel : ObservableObject
     private readonly IProtectionPolicy? _protectionPolicy;
     private readonly IModRepository? _mods;
     private readonly ProtectionService? _protection;
+    private readonly ModCleanupService? _cleanup;
+    private readonly IUserPrompt? _prompt;
 
     private long? _appFilter;
     private string? _gameName;
@@ -37,11 +40,15 @@ public sealed class ModsViewModel : ObservableObject
         IProtectionPolicy? protectionPolicy = null,
         IModRepository? mods = null,
         ModThumbnailService? thumbnails = null,
-        ProtectionService? protection = null)
+        ProtectionService? protection = null,
+        ModCleanupService? cleanup = null,
+        IUserPrompt? prompt = null)
     {
         _query = query;
         _mods = mods;
         _protection = protection;
+        _cleanup = cleanup;
+        _prompt = prompt;
         _thumbnails = thumbnails;
         _catalog = catalog;
         _logger = logger;
@@ -239,7 +246,7 @@ public sealed class ModsViewModel : ObservableObject
 
             foreach (var row in await _query.ListModsAsync(PageSize, 0, cancellationToken).ConfigureAwait(true))
             {
-                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy, _mods, _protection));
+                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy, _mods, _protection, _cleanup, _prompt));
             }
 
             _loaded = true;
