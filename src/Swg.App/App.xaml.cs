@@ -100,6 +100,7 @@ public partial class App : global::System.Windows.Application
             System.IO.Path.Combine(settings.DataRoot, "icons")));
         collection.AddSingleton<IOperationLogRepository, OperationLogRepository>();
         collection.AddSingleton<SteamProbeRunner>();
+        collection.AddSingleton<DiagnoseRunner>();
         collection.AddSingleton<IFileIdentityProbe, FileIdentityProbe>();
         collection.AddSingleton<IHardLinkGateway, HardLinkGateway>();
         collection.AddSingleton<IFileTree, FileTree>();
@@ -170,6 +171,15 @@ public partial class App : global::System.Windows.Application
         if (options.SteamProbeAppId is { } probeAppId)
         {
             var code = _services.GetRequiredService<SteamProbeRunner>().Run(probeAppId, System.IO.Path.Combine(settings.DataRoot, "probe"));
+            Shutdown(code);
+            return;
+        }
+
+        if (options.Diagnose)
+        {
+            // 只读：不碰数据库、不写档案，只把"看见了什么"倒进 probe/diagnose.json。
+            var code = _services.GetRequiredService<DiagnoseRunner>()
+                .Run(System.IO.Path.Combine(settings.DataRoot, "probe"));
             Shutdown(code);
             return;
         }

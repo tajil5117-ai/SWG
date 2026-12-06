@@ -24,7 +24,8 @@ public sealed record StartupOptions(
     long? RestorePlanModId = null,
     long? RestorePlanId = null,
     int CatalogSyncCount = 0,
-    string? DbRestorePath = null)
+    string? DbRestorePath = null,
+    bool Diagnose = false)
 {
     public static StartupOptions Parse(IReadOnlyList<string> args)
     {
@@ -44,6 +45,7 @@ public sealed record StartupOptions(
         long? restoreRun = null;
         var catalogSync = 0;
         string? dbRestore = null;
+        var diagnose = false;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -51,6 +53,9 @@ public sealed record StartupOptions(
             {
                 case "--db-restore" when i + 1 < args.Count:
                     dbRestore = args[++i];
+                    break;
+                case "--diagnose":
+                    diagnose = true;
                     break;
                 case "--db-check":
                     dbCheck = true;
@@ -110,6 +115,6 @@ public sealed record StartupOptions(
             }
         }
 
-        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, fullScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync, dbRestore);
+        return new StartupOptions(safeMode, selfCheck, steamProbe, libraryScan, fullScan, protectCount, protectModId, backupModId, backupVerify, dbCheck, dbBackup, platformCheck, restorePlan, restoreRun, catalogSync, dbRestore, diagnose);
     }
 }
