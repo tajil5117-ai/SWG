@@ -47,7 +47,10 @@ SWG.exe --full-scan                   # 完整扫描（重算哈希）
 SWG.exe --catalog-sync 200            # 同步工坊标题
 SWG.exe --restore-plan <modId>        # 生成恢复计划
 SWG.exe --restore <planId>            # 执行恢复
+SWG.exe --diagnose                    # 只读诊断：Steam 根、库状态、各 AppID 模组数
 ```
+
+反馈“某个游戏一个模组都没识别出来”时，先让对方跑 `SWG.exe --diagnose`，把控制台输出或 `%LOCALAPPDATA%\SWG\probe\diagnose.json` 发回来——里面会写清 Steam 根在哪、每个库在不在线、每个 AppID 各扫到几个模组。
 
 ## 目录
 
