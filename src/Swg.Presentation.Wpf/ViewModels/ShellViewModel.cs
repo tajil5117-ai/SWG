@@ -159,7 +159,7 @@ public sealed class ShellViewModel : ObservableObject
         private set => SetProperty(ref _loadingText, value);
     }
 
-    public string VersionLabel => "0.2.0 · 开发预览";
+    public string VersionLabel => "0.2.1 · 开发预览";
 
     public string LibraryStatusLabel => "资料库：未检查";
 

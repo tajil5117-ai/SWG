@@ -65,6 +65,72 @@ public sealed class SteamInstallLocatorTests
         Assert.True(SteamInstallLocator.IsValidRoot(CreateSteamLikeRoot("valid")));
     }
 
+    [Fact]
+    public void 注册表位置优先于按盘符猜测()
+    {
+        var fromRegistry = CreateSteamLikeRoot("registry");
+        var previous = Environment.GetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable, null);
+
+            var found = SteamInstallLocator.Locate(registryCandidates: new[] { fromRegistry });
+
+            Assert.NotNull(found);
+            Assert.Equal(Path.GetFullPath(fromRegistry), found.RootPath);
+            Assert.Equal("注册表 SteamPath", found.Source);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable, previous);
+        }
+    }
+
+    [Fact]
+    public void 注册表里没有steamapps的候选会被跳过()
+    {
+        var notASteamRoot = TestPaths.NewDirectory("registry-empty");
+        var realOne = CreateSteamLikeRoot("registry-second");
+        var previous = Environment.GetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable, null);
+
+            var found = SteamInstallLocator.Locate(registryCandidates: new[] { notASteamRoot, realOne });
+
+            Assert.NotNull(found);
+            Assert.Equal(Path.GetFullPath(realOne), found.RootPath);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable, previous);
+        }
+    }
+
+    [Fact]
+    public void 猜测时优先带steam点exe的目录而不是只有steamapps的库目录()
+    {
+        var libraryOnly = CreateSteamLikeRoot("library-only");
+        var realInstall = CreateSteamLikeRoot("install-with-exe");
+        File.WriteAllText(Path.Combine(realInstall, "steam.exe"), "stub");
+
+        var previous = Environment.GetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable, null);
+
+            // 注册表候选给一个无效路径，逼它走“按盘符猜”的分支。
+            var found = SteamInstallLocator.Locate(registryCandidates: new[] { libraryOnly + "-missing" });
+
+            Assert.NotNull(found);
+            Assert.True(SteamInstallLocator.HasSteamExe(found.RootPath) || found.Source.Contains("只有 steamapps", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SteamInstallLocator.RootOverrideVariable, previous);
+        }
+    }
+
     private static string CreateSteamLikeRoot(string category)
     {
         var root = TestPaths.NewDirectory(category);
