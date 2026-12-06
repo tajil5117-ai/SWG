@@ -17,7 +17,8 @@ public sealed class ModRowViewModel(
     IModRepository? mods = null,
     ProtectionService? protection = null,
     ModCleanupService? cleanup = null,
-    IUserPrompt? prompt = null) : ObservableObject
+    IUserPrompt? prompt = null,
+    IShellLauncher? launcher = null) : ObservableObject
 {
     public ModRow Row { get; } = row;
 
@@ -295,6 +296,26 @@ public sealed class ModRowViewModel(
 
     public ICommand DeleteModCommand => new RelayCommand(() => _ = DeleteModAsync());
 
+    /// <summary>工坊页面：取消订阅要在 Steam 里做，这里只负责把页面打开。</summary>
+    public string? WorkshopUrl => long.TryParse(Row.WorkshopId, out var id) && id > 0
+        ? $"https://steamcommunity.com/sharedfiles/filedetails/?id={id}"
+        : null;
+
+    public bool CanOpenWorkshop => launcher is not null && WorkshopUrl is not null;
+
+    public ICommand OpenWorkshopCommand => new RelayCommand(() =>
+    {
+        if (launcher is null || WorkshopUrl is null)
+        {
+            return;
+        }
+
+        if (!launcher.TryOpenUrl(WorkshopUrl, out var error))
+        {
+            CleanupHint = "打不开工坊页面：" + error;
+        }
+    });
+
     private async Task IsolateAsync()
     {
         if (cleanup is null || _cleanupRunning)
@@ -312,7 +333,7 @@ public sealed class ModRowViewModel(
 
         if (prompt is not null
             && !prompt.Confirm("停用模组",
-                $"把整个目录移到隔离区？\n\n{_sourceDirectory}\n\n隔离区：{cleanup.IsolateRoot}\n\n文件不会被删除，随时能移回来。"))
+                $"把整个目录移到隔离区？\n\n{_sourceDirectory}\n\n隔离区：{cleanup.IsolateRoot}\n\n文件不会被删除，随时能移回来。\n\n注意：Steam 里这个模组仍是订阅状态，下次校验时可能自己下回来；要彻底不留，请先到工坊取消订阅。"))
         {
             return;
         }
@@ -382,7 +403,7 @@ public sealed class ModRowViewModel(
         var target = _sourceDirectory ?? (cleanup.IsolateRoot + "（隔离区）");
         if (prompt is not null
             && !prompt.Confirm("删除模组",
-                $"真的删除？\n\n{target}\n\n会把里面的文件全部删掉，删完只能重新下载。\n保护目录里的副本不受影响。"))
+                $"真的删除？\n\n{target}\n\n会把里面的文件全部删掉，删完只能重新下载。\n保护目录里的副本不受影响。\n\n这只删本地文件，不会取消订阅 —— Steam 下次校验会把订阅的模组重新下回来。想永久移除，先在 Steam 工坊里取消订阅。"))
         {
             return;
         }
@@ -412,9 +433,9 @@ public sealed class ModRowViewModel(
         CleanupHint = outcome.Success
             ? outcome.Action switch
             {
-                "isolate" => $"已停用：{outcome.Message}",
+                "isolate" => $"已停用：{outcome.Message}（Steam 仍是订阅状态，下次校验可能重新下载）",
                 "resume" => $"已移回：{outcome.Message}",
-                _ => "已删除。要恢复只能重新下载。",
+                _ => "已删除本地文件。Steam 仍是订阅状态，下次校验会重新下载；要永久移除请先在工坊取消订阅。",
             }
             : outcome.Message ?? "操作没有完成。";
 

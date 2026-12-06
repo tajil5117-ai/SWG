@@ -20,6 +20,7 @@ public sealed class ModsViewModel : ObservableObject
     private readonly ProtectionService? _protection;
     private readonly ModCleanupService? _cleanup;
     private readonly IUserPrompt? _prompt;
+    private readonly IShellLauncher? _launcher;
 
     private long? _appFilter;
     private string? _gameName;
@@ -42,13 +43,15 @@ public sealed class ModsViewModel : ObservableObject
         ModThumbnailService? thumbnails = null,
         ProtectionService? protection = null,
         ModCleanupService? cleanup = null,
-        IUserPrompt? prompt = null)
+        IUserPrompt? prompt = null,
+        IShellLauncher? launcher = null)
     {
         _query = query;
         _mods = mods;
         _protection = protection;
         _cleanup = cleanup;
         _prompt = prompt;
+        _launcher = launcher;
         _thumbnails = thumbnails;
         _catalog = catalog;
         _logger = logger;
@@ -246,7 +249,7 @@ public sealed class ModsViewModel : ObservableObject
 
             foreach (var row in await _query.ListModsAsync(PageSize, 0, cancellationToken).ConfigureAwait(true))
             {
-                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy, _mods, _protection, _cleanup, _prompt));
+                _all.Add(new ModRowViewModel(row, policySet, _protectionPolicy, _mods, _protection, _cleanup, _prompt, _launcher));
             }
 
             _loaded = true;

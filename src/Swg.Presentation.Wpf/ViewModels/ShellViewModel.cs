@@ -260,7 +260,7 @@ public sealed class ShellViewModel : ObservableObject
     {
         "overview" => new OverviewViewModel(_query, _clock, _scan, _sessions, key => SelectByKey(key)),
         "games" => new GamesViewModel(_query, OpenGame, _protectionPolicy),
-        "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy, _mods, _thumbnails, _protection, _cleanup, _prompt),
+        "mods" => new ModsViewModel(_query, _catalog, _logger, _protectionPolicy, _mods, _thumbnails, _protection, _cleanup, _prompt, _shell),
         "scan" => new ScansViewModel(_query, _scan, _sessions, _clock, _protectionTiming, _fullScan),
         "protection" => new ProtectionViewModel(_query, _backup),
         "restore" => new RestoreViewModel(_query, _restore),

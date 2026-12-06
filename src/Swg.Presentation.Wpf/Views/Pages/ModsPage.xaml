@@ -149,6 +149,14 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding CleanupHint}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0"
                                            TextWrapping="Wrap" MaxWidth="320" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button Content="在工坊里取消订阅" Height="26" Style="{StaticResource Button.Ghost}"
+                                            Command="{Binding OpenWorkshopCommand}" IsEnabled="{Binding CanOpenWorkshop}"
+                                            ToolTip="打开这个模组的工坊页面；取消订阅只能在 Steam 里点" />
+                                </StackPanel>
+                                <TextBlock Text="删除只动本地文件，不会取消订阅；订阅还在的话，Steam 下次校验会重新下载。"
+                                           Style="{StaticResource Text.Caption}" Margin="0,4,0,0"
+                                           TextWrapping="Wrap" MaxWidth="320" />
                                 <TextBlock Text="还没有保护记录" Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
                                            Visibility="{Binding HasProtections, Converter={StaticResource InverseBoolToVis}}" />
                                 <ItemsControl ItemsSource="{Binding Protections}" Margin="0,8,0,0">
