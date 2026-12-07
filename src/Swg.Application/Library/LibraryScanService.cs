@@ -117,7 +117,27 @@ public sealed class LibraryScanService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var result = _source.ReadApp(location.RootPath, appId);
+            WorkshopSourceResult result;
+            try
+            {
+                result = _source.ReadApp(location.RootPath, appId);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // 一个 AppID 读崩了只跳过它，后面的 AppID 必须继续：否则越靠后的游戏越容易整片消失。
+                issues.Add($"AppID {appId} 读取失败，已跳过：{ex.GetType().Name}: {ex.Message}");
+                _logger.Warn("library.scan.app", "AppID 读取失败，跳过", new Dictionary<string, object?>
+                {
+                    ["app"] = appId,
+                    ["error"] = ex.GetType().Name + ": " + ex.Message,
+                });
+                continue;
+            }
+
             foreach (var issue in result.Issues)
             {
                 // 同一棵树上重复的问题（例如每个 AppID 都缺同一个 ACF）只留一条，界面才看得清。
@@ -130,87 +150,106 @@ public sealed class LibraryScanService
 
             foreach (var item in result.Items)
             {
-                var workshopId = item.WorkshopId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var existing = await _mods.FindByWorkshopIdAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
-
-                // 名字和图标来自模组自己的内容目录；读不到就保留“工坊物品 id”，不编。
-                var contentDirectory = item.ContentPath
-                    ?? (item.LibraryPath is { } libraryPath && item.RelativePath is { } relativePath
-                        ? System.IO.Path.Combine(libraryPath, relativePath)
-                        : null);
-                var presentation = contentDirectory is null
-                    ? new ModPresentation(null, null)
-                    : _metadata.Read(contentDirectory);
-
-                var mod = existing is null
-                    ? new Mod(
-                        0,
-                        appId,
-                        workshopId,
-                        $"工坊物品 {workshopId}",
-                        null,
-                        ModSource.Workshop,
-                        item.ContentPath is null ? IdentityConfidence.Provisional : IdentityConfidence.Confirmed,
-                        startedAt,
-                        null,
-                        null,
-                        false,
-                        presentation.DisplayName,
-                        presentation.IconPath)
-                    : existing with
-                    {
-                        DisplayName = presentation.DisplayName ?? existing.DisplayName,
-                        IconPath = presentation.IconPath ?? existing.IconPath,
-                    };
-
-                var modId = await _mods.UpsertAsync(mod, cancellationToken).ConfigureAwait(false);
-                if (existing is null)
+                try
                 {
-                    created++;
-                }
-                else
-                {
-                    updated++;
-                }
+                    var workshopId = item.WorkshopId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var existing = await _mods.FindByWorkshopIdAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
 
-                var previous = await _mods.GetStateAsync(modId, cancellationToken).ConfigureAwait(false);
-                await _mods.SaveStateAsync(MergeState(previous, modId, item, startedAt), cancellationToken).ConfigureAwait(false);
+                    // 名字和图标来自模组自己的内容目录；读不到就保留“工坊物品 id”，不编。
+                    var contentDirectory = item.ContentPath
+                        ?? (item.LibraryPath is { } libraryPath && item.RelativePath is { } relativePath
+                            ? System.IO.Path.Combine(libraryPath, relativePath)
+                            : null);
+                    var presentation = contentDirectory is null
+                        ? new ModPresentation(null, null)
+                        : _metadata.Read(contentDirectory);
 
-                if (item.ContentPath is not null && item.LibraryPath is not null && item.RelativePath is not null)
-                {
-                    await UpsertCopyAsync(modId, item, startedAt, cancellationToken).ConfigureAwait(false);
-                }
-
-                // L1 预授权：订阅可靠 + 文件在 + 当前没有有效保护 → 建硬链接。限额是防止一次扫描把整块盘写爆。
-                if (_protection is not null
-                    && autoProtect
-                    && contentDirectory is not null
-                    && item.Subscription.State == EvidenceState.Positive
-                    && item.Install.State == EvidenceState.Positive
-                    && previous?.Protection is not ProtectionState.ProtectedLink)
-                {
-                    var allowed = _policy is null
-                        || await _policy.IsAutoProtectAllowedAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
-                    if (!allowed)
-                    {
-                        skippedByPolicy++;
-                        continue;
-                    }
-
-                    var outcome = _protection.Protect(modId, appId, item.WorkshopId, contentDirectory);
-                    if (outcome.Failed > 0 || (outcome.Linked == 0 && outcome.Total == 0))
-                    {
-                        protectFailed++;
-                        if (outcome.Issues.Count > 0)
+                    var mod = existing is null
+                        ? new Mod(
+                            0,
+                            appId,
+                            workshopId,
+                            $"工坊物品 {workshopId}",
+                            null,
+                            ModSource.Workshop,
+                            item.ContentPath is null ? IdentityConfidence.Provisional : IdentityConfidence.Confirmed,
+                            startedAt,
+                            null,
+                            null,
+                            false,
+                            presentation.DisplayName,
+                            presentation.IconPath)
+                        : existing with
                         {
-                            issues.Add($"模组 {workshopId} 未建立硬链接保护：{outcome.Issues[0]}");
-                        }
+                            DisplayName = presentation.DisplayName ?? existing.DisplayName,
+                            IconPath = presentation.IconPath ?? existing.IconPath,
+                        };
+
+                    var modId = await _mods.UpsertAsync(mod, cancellationToken).ConfigureAwait(false);
+                    if (existing is null)
+                    {
+                        created++;
                     }
                     else
                     {
-                        protectedCount++;
+                        updated++;
+                    }
+
+                    var previous = await _mods.GetStateAsync(modId, cancellationToken).ConfigureAwait(false);
+                    await _mods.SaveStateAsync(MergeState(previous, modId, item, startedAt), cancellationToken).ConfigureAwait(false);
+
+                    if (item.ContentPath is not null && item.LibraryPath is not null && item.RelativePath is not null)
+                    {
+                        await UpsertCopyAsync(modId, item, startedAt, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    // L1 预授权：订阅可靠 + 文件在 + 当前没有有效保护 → 建硬链接。限额是防止一次扫描把整块盘写爆。
+                    if (_protection is not null
+                        && autoProtect
+                        && contentDirectory is not null
+                        && item.Subscription.State == EvidenceState.Positive
+                        && item.Install.State == EvidenceState.Positive
+                        && previous?.Protection is not ProtectionState.ProtectedLink)
+                    {
+                        var allowed = _policy is null
+                            || await _policy.IsAutoProtectAllowedAsync(appId, workshopId, cancellationToken).ConfigureAwait(false);
+                        if (!allowed)
+                        {
+                            skippedByPolicy++;
+                            continue;
+                        }
+
+                        var outcome = _protection.Protect(modId, appId, item.WorkshopId, contentDirectory);
+                        if (outcome.Failed > 0 || (outcome.Linked == 0 && outcome.Total == 0))
+                        {
+                            protectFailed++;
+                            if (outcome.Issues.Count > 0)
+                            {
+                                issues.Add($"模组 {workshopId} 未建立硬链接保护：{outcome.Issues[0]}");
+                            }
+                        }
+                        else
+                        {
+                            protectedCount++;
+                        }
                     }
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // 单个模组失败只跳过这一个：少一个模组可以补，整次扫描中止会连后面的游戏一起漏掉。
+                    issues.Add($"模组 {item.WorkshopId} 处理失败，已跳过：{ex.GetType().Name}: {ex.Message}");
+                    _logger.Warn("library.scan.item", "模组处理失败，跳过", new Dictionary<string, object?>
+                    {
+                        ["app"] = appId,
+                        ["item"] = item.WorkshopId,
+                        ["error"] = ex.GetType().Name + ": " + ex.Message,
+                    });
+                }
+
             }
         }
 

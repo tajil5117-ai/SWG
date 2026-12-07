@@ -15,7 +15,7 @@ namespace Swg.App.Diagnostics;
 /// - 每个 AppID 各扫到几个模组、有哪些 issue；
 /// - 本机装了哪些游戏。
 /// </summary>
-public sealed class DiagnoseRunner(IWorkshopSource source)
+public sealed class DiagnoseRunner(IWorkshopSource source, ILibraryQuery? library = null)
 {
     public int Run(string outputRoot)
     {
@@ -35,7 +35,7 @@ public sealed class DiagnoseRunner(IWorkshopSource source)
     {
         // 控制台默认是 GBK，中文路径与来源会变问号，先切 UTF-8。
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        Directory.CreateDirectory(outputRoot);
+        outputRoot = EnsureWritableOutput(outputRoot);
 
         var location = source.Locate();
         var report = new Dictionary<string, object?>();
@@ -124,10 +124,25 @@ public sealed class DiagnoseRunner(IWorkshopSource source)
         report["apps"] = appRows;
         report["issues"] = issues;
 
+        // 磁盘上看得见不等于进了库：扫描可能中途死掉。把最近几次扫描的真实结果也倒出来，
+        // 让“diagnose 一切正常、界面却缺游戏”这类情况有第二条线索可对。
+        var lastScans = ReadLastScans();
+        if (lastScans is not null)
+        {
+            report["lastScans"] = lastScans;
+        }
+
         var path = Write(outputRoot, report);
 
         Console.WriteLine($"diagnose ok steam={location.RootPath} source={location.Source}");
         Console.WriteLine($"libraries={libraries.Count} apps={appIds.Count} items={totalItems} games={installed.Count}");
+        if (lastScans is { Count: > 0 })
+        {
+            var latest = lastScans[0];
+            Console.WriteLine(
+                $"last scan {latest.Kind} {latest.Status} at {latest.StartedAt:yyyy-MM-dd HH:mm:ss}Z files={latest.FilesScanned} issues={latest.IssuesFound}"
+                + (string.IsNullOrWhiteSpace(latest.Error) ? "" : " error=" + latest.Error));
+        }
         foreach (var row in libraryRows.Cast<dynamic>())
         {
             Console.WriteLine($"  lib {row.path} online={row.online} acf={row.acfCount}");
@@ -148,14 +163,67 @@ public sealed class DiagnoseRunner(IWorkshopSource source)
         return 0;
     }
 
+    /// <summary>
+    /// 报告要写到磁盘上。数据目录可能是只读的（装在 Program Files、被安全软件锁住、多人共用机器），
+    /// 这种情况退回系统临时目录，别让"写不出报告"把诊断本身判死。
+    /// </summary>
+    private static string EnsureWritableOutput(string outputRoot)
+    {
+        try
+        {
+            Directory.CreateDirectory(outputRoot);
+            return outputRoot;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var fallback = Path.Combine(Path.GetTempPath(), "swg-diagnose");
+            Directory.CreateDirectory(fallback);
+            Console.WriteLine("warn: 数据目录写不进去（" + ex.GetType().Name + "），报告改写到 " + fallback);
+            return fallback;
+        }
+    }
+
+    /// <summary>读最近几次扫描记录；数据库没就绪时返回 null，不影响诊断本体。</summary>
+    private IReadOnlyList<ScanSessionRow>? ReadLastScans()
+    {
+        if (library is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // 这里跑在命令行分支上，没有 UI 线程要保护，但仍放到线程池，避免同步等待异步实现。
+            return Task.Run(() => library.ListScanSessionsAsync(5)).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.WriteLine("last scan: 读不到扫描记录（" + ex.GetType().Name + "）");
+            return null;
+        }
+    }
+
     private static string Write(string outputRoot, Dictionary<string, object?> report)
     {
-        var path = Path.Combine(outputRoot, "diagnose.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(report, new JsonSerializerOptions
+        var json = JsonSerializer.Serialize(report, new JsonSerializerOptions
         {
             WriteIndented = true,
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        }));
-        return path;
+        });
+
+        var path = Path.Combine(outputRoot, "diagnose.json");
+        try
+        {
+            File.WriteAllText(path, json);
+            return path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 目录建得出来不代表写得进去（只读目录、被安全软件锁住的文件）。
+            var fallback = Path.Combine(Path.GetTempPath(), "swg-diagnose");
+            Directory.CreateDirectory(fallback);
+            Console.WriteLine("warn: 报告写不进数据目录（" + ex.GetType().Name + "），改写到 " + fallback);
+            return Write(fallback, report);
+        }
     }
 }

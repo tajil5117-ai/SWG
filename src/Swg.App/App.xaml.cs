@@ -177,9 +177,27 @@ public partial class App : global::System.Windows.Application
 
         if (options.Diagnose)
         {
-            // 只读：不碰数据库、不写档案，只把"看见了什么"倒进 probe/diagnose.json。
-            var code = _services.GetRequiredService<DiagnoseRunner>()
-                .Run(System.IO.Path.Combine(settings.DataRoot, "probe"));
+            // 只读：不写档案，只把"看见了什么"倒进 probe/diagnose.json。
+            // 但要把数据库打开：扫描记录（scan_session）是判断"磁盘上有、库里没有"的关键证据。
+            // 放到线程池跑：InitializeAsync 里有 await，直接在 UI 线程同步等待会死锁，窗口就永远不出来。
+            var code = Task.Run(() =>
+            {
+                try
+                {
+                    _services.GetRequiredService<SwgDatabase>()
+                        .InitializeAsync(warn: message => Console.WriteLine("warn: " + message))
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                catch (Exception ex)
+                {
+                    // 数据库打不开也要出报告：诊断的价值在于"看得见什么"，不该被一个坏库拦住。
+                    Console.WriteLine("warn: 数据库打不开，跳过扫描记录（" + ex.GetType().Name + ": " + ex.Message + "）");
+                }
+
+                return _services.GetRequiredService<DiagnoseRunner>()
+                    .Run(System.IO.Path.Combine(settings.DataRoot, "probe"));
+            }).GetAwaiter().GetResult();
             Shutdown(code);
             return;
         }

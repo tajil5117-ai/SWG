@@ -21,7 +21,7 @@ public sealed class AboutViewModel : ObservableObject, IPageLoadable
     private readonly IRuntimeInfoProvider? _info;
     private readonly IShellLauncher? _shell;
     private string _status = "点下面的按钮用系统浏览器打开项目主页。";
-    private string _version = "0.2.1";
+    private string _version = "0.2.2";
 
     public AboutViewModel(IRuntimeInfoProvider? info = null, IShellLauncher? shell = null)
     {

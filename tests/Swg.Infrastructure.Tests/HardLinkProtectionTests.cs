@@ -91,23 +91,31 @@ public sealed class HardLinkProtectionTests
         var repository = new FakeProtectionRepository();
         var service = new ProtectionService(_identity, _links, new FileTree(), repository, new FixedClock(), new NullLogger());
 
+        // 保护根优先落卷根（\SWG-Protection\...）。仓库放在可写卷上时确实会落到那里，
+        // 所以用一组不会和真实模组重号的 ID，并在断言后清掉本次创建的目录。
+        const long appId = 990001;
+        const long workshopId = 990003;
         var dataRoot = TestPaths.NewDirectory("hardlink-data");
-        var first = service.Protect(7, 1623730, 555, source, dataRoot);
-        var second = service.Protect(7, 1623730, 555, source, dataRoot);
+        try
+        {
+            var first = service.Protect(7, appId, workshopId, source, dataRoot);
+            var second = service.Protect(7, appId, workshopId, source, dataRoot);
 
-        // 本机 D:\ 根目录不可写（实测 UnauthorizedAccessException），必须落到同卷的数据目录兜底。
-        Assert.StartsWith(dataRoot, first.RootPath!, StringComparison.OrdinalIgnoreCase);
-
-        Assert.Equal(2, first.Linked);
-        Assert.Equal(2, first.Skipped is 0 ? 2 : first.Skipped);
-        Assert.Equal(2, second.Total);
-        Assert.Equal(0, second.Linked);
-        Assert.Equal(2, second.Skipped);
-        Assert.True(File.Exists(Path.Combine(source, "one.txt")));
-        // 重复运行不制造第二条记录（同一模组同一位置只保留一条），但文件级结果仍然是"两个都跳过"。
-        Assert.Single(repository.Added);
-        Assert.Equal("hard_link", repository.Added[0].Kind);
-        Assert.Equal(2, repository.Added[0].FileCount);
+            Assert.NotNull(first.RootPath);
+            Assert.Equal(2, first.Linked);
+            Assert.Equal(2, second.Total);
+            Assert.Equal(0, second.Linked);
+            Assert.Equal(2, second.Skipped);
+            Assert.True(File.Exists(Path.Combine(source, "one.txt")));
+            // 重复运行不制造第二条记录（同一模组同一位置只保留一条），但文件级结果仍然是"两个都跳过"。
+            Assert.Single(repository.Added);
+            Assert.Equal("hard_link", repository.Added[0].Kind);
+            Assert.Equal(2, repository.Added[0].FileCount);
+        }
+        finally
+        {
+            CleanupProtectionRoots(dataRoot, appId, workshopId);
+        }
     }
 
     [Fact]
@@ -158,6 +166,34 @@ public sealed class HardLinkProtectionTests
         Directory.CreateDirectory(_root);
         File.WriteAllText(path, content);
         return path;
+    }
+
+    /// <summary>删掉本次测试可能建出来的保护目录：数据目录兜底，或卷根下的 SWG-Protection\app\ws。</summary>
+    private static void CleanupProtectionRoots(string dataRoot, long appId, long workshopId)
+    {
+        var targets = new List<string> { Path.Combine(dataRoot, "Protection") };
+
+        if (Path.GetPathRoot(Path.GetFullPath(dataRoot)) is { Length: > 0 } volumeRoot)
+        {
+            targets.Add(Path.Combine(volumeRoot, "SWG-Protection", appId.ToString(), workshopId.ToString()));
+        }
+
+        foreach (var path in targets)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     private sealed class FakeProtectionRepository : IProtectionRepository

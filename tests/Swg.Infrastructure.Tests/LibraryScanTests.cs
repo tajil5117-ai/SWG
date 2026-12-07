@@ -1,3 +1,4 @@
+using System.Text;
 using Swg.Application.Abstractions;
 using Swg.Application.Library;
 using Swg.Domain.Model;
@@ -185,6 +186,55 @@ public sealed class LibraryScanTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 元数据根是数组时只少一个名字_不中止整次扫描()
+    {
+        var content = TestPaths.NewDirectory("array-root-content");
+        File.WriteAllText(Path.Combine(content, "mod.json"), "[{\"name\":\"数组根\"}]", Encoding.UTF8);
+
+        var broken = new WorkshopItemSnapshot(
+            2868840,
+            9000001,
+            content,
+            content,
+            null,
+            1024,
+            new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero),
+            SubscriptionEvidence.Subscribed("测试"),
+            InstallEvidence.Installed("测试"));
+
+        var source = Source(
+            (2868840, [broken]),
+            (4348910, [Item(4348910, 9100001, EvidenceState.Positive, EvidenceState.Positive)]));
+
+        var summary = await NewService(source).ScanAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(summary.SteamLocated);
+        var rows = await _mods.ListAsync(100, TestContext.Current.CancellationToken);
+        Assert.Contains(rows, row => row.Mod.AppId == 2868840 && row.Mod.WorkshopId == "9000001");
+        Assert.Contains(rows, row => row.Mod.AppId == 4348910 && row.Mod.WorkshopId == "9100001");
+        var stored = rows.Single(row => row.Mod.WorkshopId == "9000001");
+        Assert.Equal("工坊物品 9000001", stored.Mod.Name);
+        Assert.Null(stored.Mod.DisplayName);
+    }
+
+    [Fact]
+    public async Task 一个AppID读取失败不影响后面的AppID并留下问题记录()
+    {
+        var source = Source(
+            (241100, [Item(241100, 8000001, EvidenceState.Positive, EvidenceState.Positive)]),
+            (2868840, [Item(2868840, 9000001, EvidenceState.Positive, EvidenceState.Positive)]));
+        source.Throwing.Add(241100);
+
+        var summary = await NewService(source).ScanAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(summary.SteamLocated);
+        Assert.Contains(summary.Issues, issue => issue.Contains("241100", StringComparison.Ordinal));
+        var rows = await _mods.ListAsync(100, TestContext.Current.CancellationToken);
+        Assert.Contains(rows, row => row.Mod.WorkshopId == "9000001");
+        Assert.DoesNotContain(rows, row => row.Mod.WorkshopId == "8000001");
+    }
+
+    [Fact]
     public async Task 找不到Steam时不写任何档案且说明原因()
     {
         var source = new FakeWorkshopSource { Location = null };
@@ -210,6 +260,9 @@ public sealed class LibraryScanTests : IAsyncLifetime
 
         public Dictionary<long, List<WorkshopItemSnapshot>> Items { get; } = [];
 
+        /// <summary>这些 AppID 的 ReadApp 会抛 IOException，用来验证“一个 AppID 失败不拖累后面的”。</summary>
+        public HashSet<long> Throwing { get; } = [];
+
         public SteamLocation? Locate() => Location;
 
         public IReadOnlyList<WorkshopLibrary> ListLibraries(string steamRoot) => Libraries;
@@ -221,7 +274,14 @@ public sealed class LibraryScanTests : IAsyncLifetime
         public IReadOnlyList<InstalledGame> ListInstalledGames(string steamRoot) => [];
 
         public WorkshopSourceResult ReadApp(string steamRoot, long appId)
-            => new(appId, Items.TryGetValue(appId, out var items) ? items : [], []);
+        {
+            if (Throwing.Contains(appId))
+            {
+                throw new IOException("测试用：这个 AppID 读不出来");
+            }
+
+            return new(appId, Items.TryGetValue(appId, out var items) ? items : [], []);
+        }
     }
 
     private sealed class FixedClock : IClock

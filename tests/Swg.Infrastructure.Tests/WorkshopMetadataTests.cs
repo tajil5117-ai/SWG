@@ -31,6 +31,24 @@ public sealed class WorkshopMetadataTests : IDisposable
     }
 
     [Fact]
+    public void JSON_根节点是数组时不抛异常_当作没有名字()
+    {
+        File.WriteAllText(Path.Combine(_root, "mod.json"), "[{\"name\":\"不该被当成名字\"}]", Encoding.UTF8);
+
+        var result = new WorkshopMetadataReader().Read(_root);
+
+        Assert.Null(result.DisplayName);
+    }
+
+    [Fact]
+    public void JSON_根节点是字符串时不抛异常_当作没有名字()
+    {
+        File.WriteAllText(Path.Combine(_root, "manifest.json"), "\"just-a-string\"", Encoding.UTF8);
+
+        Assert.Null(new WorkshopMetadataReader().Read(_root).DisplayName);
+    }
+
+    [Fact]
     public void 读_project_xml_的_Title()
     {
         File.WriteAllText(Path.Combine(_root, "project.xml"), "<project><Title>Chinese Localization</Title></project>", Encoding.UTF8);

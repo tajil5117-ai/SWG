@@ -165,6 +165,14 @@ public sealed partial class WorkshopMetadataReader : IModMetadataReader
         try
         {
             using var document = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+
+            // 根节点不是对象（数组/字符串/数字）时 TryGetProperty 会抛 InvalidOperationException，
+            // 那只是一个模组的名字读不出来，不该把整次扫描掀翻；这里直接当作“没有名字”。
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
             foreach (var key in new[] { "name", "Name", "displayName", "DisplayName", "ModName", "modName", "title", "Title", "mod_name" })
             {
                 if (document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String)
@@ -178,6 +186,9 @@ public sealed partial class WorkshopMetadataReader : IModMetadataReader
             }
         }
         catch (JsonException)
+        {
+        }
+        catch (InvalidOperationException)
         {
         }
 

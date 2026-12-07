@@ -8,7 +8,7 @@
 
 #define AppName "SWG"
 #define AppFullName "SWG — Steam Workshop Guardian"
-#define AppVersion "0.2.1"
+#define AppVersion "0.2.2"
 #define AppExe "SWG.exe"
 
 [Setup]
